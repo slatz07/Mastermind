@@ -1,0 +1,76 @@
+<Window x:Class="Mastermind.App.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:app="clr-namespace:Mastermind.App"
+ Title="Mastermind" Width="1440" Height="880" MinWidth="800" MinHeight="540" WindowStartupLocation="CenterScreen" UseLayoutRounding="True" PreviewKeyDown="WindowKeys" Closing="WindowClosing">
+<Grid>
+  <Grid.RowDefinitions><RowDefinition Height="57"/><RowDefinition Height="*"/><RowDefinition Height="34"/></Grid.RowDefinitions>
+  <Border Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="16,0">
+    <DockPanel LastChildFill="True">
+      <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+        <Border Width="32" Height="32" Background="{DynamicResource Action}" CornerRadius="9"><Viewbox Margin="6"><Canvas Width="24" Height="24"><Path Stroke="White" StrokeThickness="1.7" Data="M4,18 L7,5 18,15 21,4 M4,18 L18,15"/><Ellipse Width="5" Height="5" Canvas.Left="1.5" Canvas.Top="15.5" Fill="#F6C9C8"/><Ellipse Width="5" Height="5" Canvas.Left="4.5" Canvas.Top="2.5" Fill="White"/><Ellipse Width="5" Height="5" Canvas.Left="15.5" Canvas.Top="12.5" Fill="White"/><Ellipse Width="5" Height="5" Canvas.Left="18.5" Canvas.Top="1.5" Fill="#F6C9C8"/></Canvas></Viewbox></Border>
+        <TextBlock Text="Mastermind" FontSize="21" FontWeight="SemiBold" Margin="10,0,17,1" VerticalAlignment="Center"/>
+        <Border Background="{DynamicResource Line}" Width="1" Height="19"/><Button Content="Workspace  ▾" Tag="workspace" Click="Act" Margin="8,0,0,0" ToolTip="Projects, backups and settings"/>
+      </StackPanel>
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Content="⌕  Search" Tag="search" Click="Act" ToolTip="Search every board (Ctrl+F)"/>
+        <Button Content="Settings" Tag="settings" Click="Act"/><Button Content="Presentation paths  ↗" Tag="paths" Click="Act" Style="{StaticResource Framed}" Margin="9,0,0,0"/>
+      </StackPanel><Border/>
+    </DockPanel>
+  </Border>
+  <Grid Grid.Row="1">
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="LeftCol" Width="198" MinWidth="0"/><ColumnDefinition Width="4"/><ColumnDefinition Width="*" MinWidth="365"/><ColumnDefinition Width="4"/><ColumnDefinition x:Name="RightCol" Width="242" MinWidth="0"/></Grid.ColumnDefinitions>
+    <Border Grid.Column="0" Background="{DynamicResource Rail}" ClipToBounds="True" Padding="13,19,8,12"><DockPanel>
+      <Button DockPanel.Dock="Bottom" Content="＋  New board" Tag="newboard" Click="Act" Style="{StaticResource Framed}" HorizontalContentAlignment="Left" Margin="0,12,3,0"/>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
+        <DockPanel Margin="4,0,0,8"><TextBlock Text="WORKSPACE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center"/><Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="＋" Tag="newnode" Click="Act" Padding="7,2" ToolTip="Add a project, folder or board"/></DockPanel>
+        <TreeView x:Name="NavTree" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItemChanged="TreeSelection" AllowDrop="True" PreviewMouseLeftButtonDown="TreeDown" PreviewMouseMove="TreeMove" Drop="TreeDrop"/>
+        <Border Height="1" Background="{DynamicResource Line}" Margin="4,24,4,18"/><TextBlock Text="TAGS" Style="{StaticResource Eyebrow}" Margin="4,0,0,9"/>
+        <StackPanel x:Name="TagPanel"/><TextBlock Text="RECENT BOARDS" Style="{StaticResource Eyebrow}" Margin="4,26,0,7"/><StackPanel x:Name="RecentPanel"/>
+      </StackPanel></ScrollViewer>
+    </DockPanel></Border>
+    <GridSplitter Grid.Column="1" Width="4" HorizontalAlignment="Stretch" Background="{DynamicResource Line}" ResizeBehavior="PreviousAndNext"/>
+    <Grid Grid.Column="2">
+      <Grid.RowDefinitions><RowDefinition Height="83"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+      <Border Background="{DynamicResource Panel}" Padding="18,8,12,8"><DockPanel>
+        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Center" Orientation="Horizontal">
+          <Button x:Name="UndoButton" Content="↶" FontSize="19" Tag="undo" Click="Act" ToolTip="Undo (Ctrl+Z)"/>
+          <Button x:Name="RedoButton" Content="↷" FontSize="19" Tag="redo" Click="Act" ToolTip="Redo (Ctrl+Y)"/>
+          <Button Content="↑  Import slides" x:Name="ImportButton" Tag="import" Click="Act" Style="{StaticResource Primary}" Margin="9,0,0,0" ToolTip="Import a PowerPoint presentation"/>
+        </StackPanel>
+        <StackPanel VerticalAlignment="Center"><TextBlock Text="{Binding Breadcrumb}" Style="{StaticResource Eyebrow}" Foreground="{DynamicResource Accent}" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding BoardName}" FontSize="27" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" Margin="0,2,0,0"/></StackPanel>
+      </DockPanel></Border>
+      <Border Grid.Row="1" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="0,1" Padding="8,4"><WrapPanel x:Name="Toolbar">
+        <Button Content="↖  Select" Tag="select" Click="Act" ToolTip="Select and move cards (V)"/><Button Content="Hand" Tag="hand" Click="Act" ToolTip="Pan the board (H or Space-drag)"/>
+        <Button Content="⌁  String" Tag="string" Click="Act" ToolTip="Connect two cards or pins (C)"/><Button Content="Pin" Tag="pin" Click="Act" ToolTip="Place a pushpin (P)"/>
+        <Border Width="1" Height="20" Background="{DynamicResource Line}" Margin="5,6"/><Button Content="＋ Card" Tag="add" Click="Act" ToolTip="Add text, links, files or board portals"/>
+        <Button Content="Note" Tag="sticky" Click="Act" ToolTip="Add a sticky note (N)"/><Button Content="Group" Tag="group" Click="Act" ToolTip="Group the selection"/>
+        <Button Content="Arrange ▾" Tag="arrange" Click="Act" ToolTip="Arrange selected objects or all cards"/>
+      </WrapPanel></Border>
+      <Grid Grid.Row="2" ClipToBounds="True">
+        <app:BoardSurface x:Name="Surface" AutomationProperties.Name="Visual board" Drop="FilesDropped" DragOver="FilesOver"/>
+        <ScrollViewer x:Name="OutlinePanel" Visibility="Collapsed" Background="{DynamicResource Panel}"><TreeView x:Name="OutlineTree" Margin="16" SelectedItemChanged="OutlineSelect" MouseDoubleClick="OutlineOpen"/></ScrollViewer>
+        <Border x:Name="MapFrame" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="7" Padding="4" Margin="12" HorizontalAlignment="Right" VerticalAlignment="Bottom">
+          <app:Minimap x:Name="Map" Width="109" Height="68" ClipToBounds="True" Cursor="Hand" ToolTip="Click or drag to navigate"/>
+        </Border>
+        <Border x:Name="NoticeBox" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Padding="12,6" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="8" Visibility="Collapsed"><TextBlock x:Name="NoticeText" TextWrapping="Wrap"/></Border>
+      </Grid>
+    </Grid>
+    <GridSplitter Grid.Column="3" Width="4" HorizontalAlignment="Stretch" Background="{DynamicResource Line}" ResizeBehavior="PreviousAndNext"/>
+    <Border Grid.Column="4" Background="{DynamicResource Panel}" ClipToBounds="True"><DockPanel>
+      <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="15,13"><DockPanel><Button DockPanel.Dock="Right" Tag="right" Click="Act" Content="›" Padding="6,0" ToolTip="Hide inspector"/><TextBlock Text="Inspector" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/></DockPanel></Border>
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel x:Name="Inspector" Margin="16,18,16,22"/></ScrollViewer>
+    </DockPanel></Border>
+  </Grid>
+  <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Background="{DynamicResource Panel}" Padding="8,0"><DockPanel>
+    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+      <Button Content="◧" Tag="left" Click="Act" Padding="6,1" ToolTip="Toggle workspace sidebar"/><Button Content="‹" Tag="back" Click="Act" Padding="6,1" ToolTip="Previous board (Alt+Left)"/><Button Content="›" Tag="forward" Click="Act" Padding="6,1" ToolTip="Next board (Alt+Right)"/>
+      <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0" FontSize="11"/>
+      <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0" FontSize="11"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+      <Button x:Name="OutlineButton" Content="Outline" Tag="outline" Click="Act" Padding="7,1"/>
+      <Button Content="−" Tag="minus" Click="Act" Padding="6,1" ToolTip="Zoom out"/><TextBlock x:Name="ZoomLabel" Text="100%" FontSize="11" VerticalAlignment="Center" MinWidth="32" TextAlignment="Center"/>
+      <Button Content="＋" Tag="plus" Click="Act" Padding="6,1" ToolTip="Zoom in"/><Button Content="Fit" Tag="fit" Click="Act" ToolTip="Fit the board (F)" Padding="6,1"/>
+      <Button Content="Map" Tag="map" Click="Act" Padding="6,1"/><Button Content="◨" Tag="right" Click="Act" Padding="6,1" ToolTip="Toggle inspector"/>
+    </StackPanel><Border/>
+  </DockPanel></Border>
+</Grid></Window>

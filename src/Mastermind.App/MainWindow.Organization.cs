@@ -1,0 +1,182 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Mastermind.App;
+public partial class MainWindow
+{
+    private void RefreshTree()
+    {
+        buildingTree=true;try
+        {
+            NavTree.Items.Clear();var children=vm.State.Nodes.ToLookup(n=>n.Parent);
+            TreeViewItem Make(Node n)
+            {
+                var row=new StackPanel{Orientation=Orientation.Horizontal};
+                row.Children.Add(new TextBlock{Text=n.Kind switch{NodeKind.Project=>"◆",NodeKind.Folder=>"▱",_=>"▦"},Width=19,Foreground=Theme.Get("Accent"),VerticalAlignment=VerticalAlignment.Center});
+                row.Children.Add(new TextBlock{Text=n.Name,FontSize=12,FontWeight=n.Kind==NodeKind.Project?FontWeights.SemiBold:FontWeights.Normal,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=n.Name});
+                var item=new TreeViewItem{Tag=n,Header=row,IsExpanded=n.Expanded,IsSelected=n.Id==vm.State.ActiveBoard};
+                item.Expanded+=(_,e)=>{if(e.OriginalSource==item&&!buildingTree){n.Expanded=true;vm.Dirty();}};
+                item.Collapsed+=(_,e)=>{if(e.OriginalSource==item&&!buildingTree){n.Expanded=false;vm.Dirty();}};
+                item.MouseRightButtonUp+=(_,e)=>{item.IsSelected=true;e.Handled=true;Menu(null,[("New sub-board","newboard"),("New folder","newfolder"),("Rename…","rename"),("Duplicate branch","dupnode"),("Delete branch…","delnode")]);};
+                foreach(var c in children[n.Id])item.Items.Add(Make(c));return item;
+            }
+            foreach(var n in children[null])NavTree.Items.Add(Make(n));
+        }finally{buildingTree=false;}
+        RecentPanel.Children.Clear();foreach(var id in Recent.Take(5)){var n=vm.State.Nodes.First(x=>x.Id==id);var b=RailButton(n.Name,"↗");b.Click+=(_,_)=>Navigate(id);RecentPanel.Children.Add(b);}
+    }
+    private void RecentProjects()
+    {
+        var options=Recent.Select(id=>vm.State.Nodes.First(n=>n.Id==id))
+            .Select(board=>(Board:board,Project:WorkspaceOps.Ancestors(vm.State,board).Last()))
+            .DistinctBy(pair=>pair.Project.Id).Select(pair=>new Pick(pair.Board.Id,pair.Project.Name+" / "+pair.Board.Name)).ToList();
+        if(options.Count==0)return;
+        var dialog=new EditorDialog(this,"Recent projects");var field=dialog.Choice("Last open board",options,options[0]);
+        if(dialog.Ask("Open project") && field.SelectedItem is Pick {Id:Guid target})Navigate(target);
+    }
+    private static Button RailButton(string title,string glyph)
+    {
+        var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new TextBlock{Text=glyph,Width=20,Foreground=Theme.Get("Accent")});
+        row.Children.Add(new TextBlock{Text=title,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12});
+        return new Button{Content=row,Padding=new(5,3,3,3),HorizontalContentAlignment=HorizontalAlignment.Left,ToolTip=title};
+    }
+    private void ShowTags()
+    {
+        TagPanel.Children.Clear();var all=vm.Board.Cards.SelectMany(c=>c.Tags).SelectMany(tag=>{
+            var parts=tag.Split(" > ");return Enumerable.Range(1,parts.Length).Select(i=>string.Join(" > ",parts.Take(i)));}).Distinct(StringComparer.OrdinalIgnoreCase).Order().ToArray();
+        foreach(var tag in all)
+        {
+            var b=RailButton(tag.Split(" > ").Last(),tag.Contains(" > ")?"·":"#");b.Margin=new(tag.Contains(" > ")?13:0,0,0,0);b.ToolTip=tag;
+            if(Surface.Filter.Contains(tag))b.Background=Theme.Get("Wash");
+            b.Click+=(_,_)=>{if(!Surface.Filter.Remove(tag))Surface.Filter.Add(tag);ShowTags();Surface.RefreshStyle();};TagPanel.Children.Add(b);
+        }
+        if(all.Length==0)TagPanel.Children.Add(new TextBlock{Text="Tags appear here when added to cards.",TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=Theme.Get("Muted"),Margin=new(4,2,0,0)});
+    }
+    private void TreeSelection(object sender,RoutedPropertyChangedEventArgs<object> e)
+    {if(!buildingTree && e.NewValue is TreeViewItem{Tag:Node n}&&n.Board!=null&&n.Id!=vm.State.ActiveBoard)Dispatcher.BeginInvoke(()=>Navigate(n.Id));}
+    private void TreeDown(object sender,MouseButtonEventArgs e)=>treeStart=e.GetPosition(NavTree);
+    private void TreeMove(object sender,MouseEventArgs e)
+    {
+        if(e.LeftButton!=MouseButtonState.Pressed||NavTree.SelectedItem is not TreeViewItem{Tag:Node n})return;
+        var p=e.GetPosition(NavTree);if(Math.Abs(p.X-treeStart.X)+Math.Abs(p.Y-treeStart.Y)>10&&n.Kind!=NodeKind.Project)DragDrop.DoDragDrop(NavTree,new DataObject("Mastermind.Node",n.Id.ToString()),DragDropEffects.Move);
+    }
+    private void TreeDrop(object sender,DragEventArgs e)
+    {
+        if(e.Data.GetData("Mastermind.Node") is not string id||!Guid.TryParse(id,out var value))return;
+        var d=e.OriginalSource as DependencyObject;while(d!=null&&d is not TreeViewItem)d=VisualTreeHelper.GetParent(d);
+        if(d is not TreeViewItem{Tag:Node target})return;
+        try{vm.Edit("Move branch",w=>WorkspaceOps.Reparent(w,w.Nodes.First(n=>n.Id==value),target));}catch(Exception ex){Report(ex);}
+    }
+    private void NewNode(string action)
+    {
+        var kind=action=="newproject"?NodeKind.Project:action=="newfolder"?NodeKind.Folder:NodeKind.Board;
+        var name=EditorDialog.Prompt(this,"New "+kind.ToString().ToLowerInvariant(),"Name");if(name==null)return;
+        var node=new Node{Name=name,Kind=kind,Parent=kind==NodeKind.Project?null:CurrentNode.Id,Board=kind==NodeKind.Board?new():null};
+        var old=vm.State.ActiveBoard;vm.Edit("Create "+kind,w=>
+        {
+            w.Nodes.Add(node);if(kind==NodeKind.Project){var first=new Node{Parent=node.Id,Board=new()};w.Nodes.Add(first);w.ActiveBoard=first.Id;}
+            if(kind==NodeKind.Board)w.ActiveBoard=node.Id;
+        });
+        if(vm.State.ActiveBoard!=old){back.Push(old);forward.Clear();Surface.Fit();}
+    }
+    private void RenameNode()
+    {
+        var node=CurrentNode;var name=EditorDialog.Prompt(this,"Rename "+node.Kind.ToString().ToLowerInvariant(),"Name",node.Name);
+        if(name!=null)vm.Edit("Rename",_=>node.Name=name);
+    }
+    private void DeleteNode()
+    {
+        var node=CurrentNode;if(!Confirm($"Delete “{node.Name}” and its descendants?"))return;
+        vm.Edit("Delete branch",w=>WorkspaceOps.DeleteBranch(w,node.Id));
+    }
+    private void ToggleOutline()
+    {
+        var open=OutlinePanel.Visibility!=Visibility.Visible;
+        OutlinePanel.Visibility=open?Visibility.Visible:Visibility.Collapsed;MapFrame.Visibility=!open&&showMap?Visibility.Visible:Visibility.Collapsed;
+        OutlineButton.Content=open?"Canvas":"Outline";if(open){RefreshOutline();OutlineTree.Focus();}else Surface.Focus();
+    }
+    private void RefreshOutline()
+    {
+        if(OutlinePanel.Visibility!=Visibility.Visible)return;
+        OutlineTree.Items.Clear();
+        var nodes=vm.State.Nodes.ToLookup(n=>n.Parent);
+        var ancestors=WorkspaceOps.Ancestors(vm.State,vm.State.Active).Select(n=>n.Id).ToHashSet();
+        TreeViewItem MakeNode(Node node)
+        {
+            var row=new TreeViewItem{Tag=node,Header=node.Name,IsExpanded=ancestors.Contains(node.Id)};
+            foreach(var child in nodes[node.Id])row.Items.Add(MakeNode(child));
+            if(node.Board is not Board board)return row;
+            var children=board.Cards.ToLookup(c=>c.GroupId);
+            TreeViewItem MakeCard(Card card)
+            {
+                var item=new TreeViewItem{Tag=(node.Id,card.Id),Header=card.Title+"   ·   "+card.Kind,IsExpanded=!card.Collapsed};
+                foreach(var child in children[card.Id])item.Items.Add(MakeCard(child));
+                return item;
+            }
+            foreach(var card in children[null])row.Items.Add(MakeCard(card));
+            return row;
+        }
+        foreach(var node in nodes[null])OutlineTree.Items.Add(MakeNode(node));
+    }
+    private void OutlineSelect(object s,RoutedPropertyChangedEventArgs<object> e)
+    {
+        if(e.NewValue is TreeViewItem{Tag:ValueTuple<Guid,Guid> entry} && entry.Item1==vm.State.ActiveBoard)Surface.Select([entry.Item2]);
+        else if(e.NewValue is TreeViewItem)Surface.Select([]);
+    }
+    private void OpenOutlineItem()
+    {
+        var tag=(OutlineTree.SelectedItem as TreeViewItem)?.Tag;
+        if(tag is Node {Board:not null} node){Navigate(node.Id);return;}
+        if(tag is not ValueTuple<Guid,Guid> entry)return;
+        Navigate(entry.Item1);Surface.Select([entry.Item2]);
+        if(Surface.Primary is Card card)OpenCard(card);
+    }
+    private void RenameOutlineItem()
+    {
+        var tag=(OutlineTree.SelectedItem as TreeViewItem)?.Tag;
+        if(tag is Node node){var name=EditorDialog.Prompt(this,"Rename "+node.Kind,"Name",node.Name);if(name!=null)vm.Edit("Rename",_=>node.Name=name);}
+        if(tag is ValueTuple<Guid,Guid> entry){Navigate(entry.Item1);var card=vm.Board.Cards.First(c=>c.Id==entry.Item2);EditProperties(card);}
+    }
+    private void OutlineOpen(object s,MouseButtonEventArgs e){OpenOutlineItem();e.Handled=true;}
+    private void SearchWorkspace()
+    {
+        var d=new EditorDialog(this,"Search workspace","Search projects, folders, boards, card text, notes and tags.",520);
+        var input=d.TextField("Search");var list=new ListBox{Height=245,Margin=new(0,12,0,0),DisplayMemberPath="Label"};d.Fields.Children.Add(list);
+        void Results()
+        {
+            var results=new List<SearchMatch>();var term=input.Text.Trim();
+            foreach(var n in vm.State.Nodes)
+            {
+                if(n.Name.Contains(term,StringComparison.OrdinalIgnoreCase))results.Add(new(n.Name+"  ·  "+n.Kind,n.Id,null));
+                if(n.Board==null)continue;
+                foreach(var c in n.Board.Cards.Where(c=>string.Join(" ",new[]{c.Title,c.Body,c.SpeakerNotes,c.EditedNotes,string.Join(" ",c.Tags)}).Contains(term,StringComparison.OrdinalIgnoreCase)))
+                    results.Add(new(c.Title+"  ·  "+n.Name,n.Id,c.Id));
+            }
+            list.ItemsSource=results;list.SelectedIndex=results.Count>0?0:-1;
+        }
+        input.TextChanged+=(_,_)=>Results();Results();list.MouseDoubleClick+=(_,_)=>{if(list.SelectedItem!=null)d.DialogResult=true;};
+        if(!d.Ask("Go to result")||list.SelectedItem is not SearchMatch match)return;
+        var hit=vm.State.Nodes.First(n=>n.Id==match.Board);
+        if(hit.Board==null)
+        {
+            var branch=WorkspaceOps.Ancestors(vm.State,hit).Reverse().ToList();
+            foreach(var item in branch)item.Expanded=true;
+            vm.Dirty();RefreshTree();
+            ItemsControl parent=NavTree;
+            foreach(var item in branch)parent=parent.Items.OfType<TreeViewItem>().First(row=>row.Tag==item);
+            var row=(TreeViewItem)parent;row.IsSelected=true;row.BringIntoView();row.Focus();return;
+        }
+        Navigate(match.Board);
+        if(match.Card is Guid id)Surface.FocusCard(vm.Board.Cards.First(c=>c.Id==id));
+    }
+    private sealed record SearchMatch(string Label,Guid Board,Guid? Card);
+    private void Settings()
+    {
+        var current=vm.State.Settings;var d=new EditorDialog(this,"Workspace settings");var theme=d.Choice("Appearance",Enum.GetValues<Appearance>(),current.Theme);
+        var grid=d.Check("Show canvas grid",current.Grid);var snap=d.Check("Snap cards to grid and alignment guides",current.Snap);
+        var watch=d.Check("Notify when source presentations change",current.WatchSources);
+        var hide=d.Check("Hide cards that do not match the selected tags",current.HideUnmatchedTags);
+        if(d.Ask()){vm.Edit("Workspace settings",_=>{current.Theme=(Appearance)theme.SelectedItem;current.Grid=grid.IsChecked==true;current.Snap=snap.IsChecked==true;current.WatchSources=watch.IsChecked==true;current.HideUnmatchedTags=hide.IsChecked==true;Theme.Apply(current.Theme);});SetTool(Surface.Tool);}
+    }
+}

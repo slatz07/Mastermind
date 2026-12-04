@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><GenerateProgramFile>false</GenerateProgramFile><OutputType>Exe</OutputType><IsTestProject>true</IsTestProject><IsPackable>false</IsPackable></PropertyGroup>
+  <ItemGroup><None Include="../../samples/Working-memory.pptx" Link="Samples/Working-memory.pptx" CopyToOutputDirectory="PreserveNewest" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.10.0-preview-24080-01" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.1.1" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.1.1" />
+    <ProjectReference Include="../../src/Mastermind.Core/Mastermind.Core.csproj" />
+    <ProjectReference Include="../../src/Mastermind.Storage/Mastermind.Storage.csproj" />
+    <ProjectReference Include="../../src/Mastermind.PowerPoint/Mastermind.PowerPoint.csproj" />
+  </ItemGroup>
+</Project>

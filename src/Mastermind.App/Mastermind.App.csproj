@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Mastermind</AssemblyName>
+    <RootNamespace>Mastermind.App</RootNamespace>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+  </PropertyGroup>
+  <ItemGroup><None Include="../../samples/*.pptx;../../samples/*.pdf;../../samples/*.mindboard" Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="Mastermind.DesktopChecks" />
+    <None Include="../../third_party/pdfium/win-x64/pdfium.dll" Link="pdfium.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../third_party/pdfium/licenses/*" Link="Licenses/pdfium/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../third_party/licenses/*.txt" Link="Licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <ProjectReference Include="../Mastermind.Core/Mastermind.Core.csproj" />
+    <ProjectReference Include="../Mastermind.Storage/Mastermind.Storage.csproj" />
+    <ProjectReference Include="../Mastermind.PowerPoint/Mastermind.PowerPoint.csproj" />
+  </ItemGroup>
+</Project>

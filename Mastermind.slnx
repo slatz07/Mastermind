@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Mastermind.Core/Mastermind.Core.csproj" />
+    <Project Path="src/Mastermind.Storage/Mastermind.Storage.csproj" />
+    <Project Path="src/Mastermind.PowerPoint/Mastermind.PowerPoint.csproj" />
+    <Project Path="src/Mastermind.App/Mastermind.App.csproj" />
+  </Folder>
+  <Folder Name="/tests/"><Project Path="tests/Mastermind.DesktopChecks/Mastermind.DesktopChecks.csproj" />
+    <Project Path="tests/Mastermind.Tests/Mastermind.Tests.csproj" />
+  </Folder>
+</Solution>

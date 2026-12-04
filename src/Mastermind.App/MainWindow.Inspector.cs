@@ -1,0 +1,106 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+
+namespace Mastermind.App;
+public partial class MainWindow
+{
+    private void InspectorText(string value,double size=12,bool bold=false,bool muted=false)
+    {
+        Inspector.Children.Add(new TextBlock{Text=value,FontSize=size,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Foreground=Theme.Get(muted?"Muted":"Ink"),Margin=new(0,2,0,5),TextWrapping=TextWrapping.Wrap});
+    }
+    private void InspectorSection(string label)
+    {
+        Inspector.Children.Add(new Border{Height=1,Background=Theme.Get("Line"),Margin=new(0,12,0,10)});
+        InspectorText(label.ToUpperInvariant(),10,true,true);
+    }
+    private void InspectorButton(string label,Action act,bool primary=false)
+    {
+        var b=new Button{Content=label,Style=(Style)FindResource(primary?"Primary":"Framed"),HorizontalContentAlignment=HorizontalAlignment.Left,Margin=new(0,4,0,1)};
+        b.Click+=(_,_)=>{try{act();}catch(Exception e){Report(e);}};Inspector.Children.Add(b);
+    }
+    private void ShowInspector()
+    {
+        if(Inspector==null||vm==null)return;Inspector.Children.Clear();
+        if(Surface.IsIsolated)InspectorButton("Exit isolation   ×",()=>Surface.Isolate(0),true);
+        if(Surface.SelectedThread is ThreadLink line)
+        {
+            InspectorText("STRING",10,true,true);InspectorText(string.IsNullOrWhiteSpace(line.Label)?"Connection":line.Label,21,true);
+            string Name(Endpoint e)=>vm.Board.Cards.First(c=>c.Id==e.CardId).Title+(e.PinId.HasValue?" · pin":"");
+            InspectorSection("Endpoints");InspectorText(Name(line.From)+"  →  "+Name(line.To));InspectorText(line.Shape+"   ·   "+line.Direction,12,false,true);
+            InspectorButton("Edit string…",()=>EditString(line),true);InspectorButton("Delete string…",DeleteSelection);return;
+        }
+        if(Surface.SelectedPin is Pin pin && Surface.Primary is Card parent)
+        {
+            InspectorText("PUSHPIN",10,true,true);InspectorText(parent.Title,19,true);InspectorText($"Position   {pin.U:P0}, {pin.V:P0}",12,false,true);
+            InspectorButton("Change pin color…",()=>{
+                var d=new EditorDialog(this,"Pushpin color");var f=d.TextField("Hex color",pin.Color);d.Validate(()=>EditorDialog.ValidColor(f.Text)?null:"Use a color such as #A93648.");
+                if(d.Ask())vm.Edit("Change pin color",_=>pin.Color=f.Text);});
+            InspectorButton("Delete pin…",DeleteSelection);return;
+        }
+        if(Surface.Selected.Count>1)
+        {
+            InspectorText("SELECTION",10,true,true);InspectorText(Surface.Selected.Count+" objects",20,true);
+            InspectorButton("Create group…",GroupSelection,true);InspectorButton("Fit selection",()=>Surface.Fit(true));InspectorButton("Duplicate",()=>Paste(CardClipboard.Capture(vm.Board,Surface.Selected)));return;
+        }
+        if(Surface.Primary is not Card c)
+        {
+            InspectorText("BOARD OVERVIEW",10,true,true);InspectorText(vm.BoardName,21,true);InspectorText(vm.Summary,12,false,true);
+            InspectorSection("Presentation paths");foreach(var path in vm.Board.Paths)InspectorText(path.Name+"  ·  "+path.Cards.Count+" slides");
+            InspectorButton("Open path builder",ShowPaths);InspectorSection("Sources");
+            foreach(var s in vm.State.Sources.Where(s=>vm.Board.Cards.Any(c=>c.SourceId==s.Id)))InspectorText(Path.GetFileName(s.Path));
+            if(!vm.Board.Cards.Any(x=>x.SourceId!=null))InspectorText("Import a presentation to add slide cards.",12,false,true);
+            InspectorSection("Board controls");InspectorText("Drag to select cards. Hold Space and drag to pan. Double-click a card to open it.",12,false,true);
+            return;
+        }
+        InspectorText(c.Kind switch{CardKind.Slide=>"POWERPOINT SLIDE",CardKind.Portal=>"BOARD PORTAL",CardKind.Group=>"GROUP",CardKind.Sticky=>"STICKY NOTE",_=>c.Kind.ToString().ToUpperInvariant()},10,true,true);
+        InspectorText(c.Title,21,true);
+        if(c.Kind==CardKind.Slide)
+        {
+            var src=vm.State.Sources.FirstOrDefault(s=>s.Id==c.SourceId);
+            InspectorText($"Slide {c.SlideNumber:00}   ·   {c.Aspect:0.00}:1",12,false,true);
+            InspectorButton("Inspect slide   ↗",()=>OpenCard(c),true);
+            InspectorSection("Source presentation");InspectorText(src==null?"Source unavailable":Path.GetFileName(src.Path));if(c.SourceRemoved)InspectorText("Removed from source. Archived copy available.",12,true);
+            InspectorSection("Speaker notes");InspectorText(string.IsNullOrWhiteSpace(c.EditedNotes??c.SpeakerNotes)?"No speaker notes.":c.EditedNotes??c.SpeakerNotes);
+        }
+        else if(c.Kind==CardKind.Group){InspectorText(vm.Board.Cards.Count(x=>x.GroupId==c.Id)+" direct members");InspectorButton(c.Collapsed?"Expand group":"Collapse group",()=>OpenCard(c));}
+        else if(c.Kind==CardKind.Portal)InspectorButton("Open linked board   ↗",()=>OpenCard(c),true);
+        else if(c.Kind is CardKind.Pdf or CardKind.File or CardKind.Image or CardKind.Link)InspectorButton("Open evidence   ↗",()=>OpenCard(c),true);
+        else if(c.Kind==CardKind.Text)InspectorButton("Edit formatted text…",()=>RichEditor.Edit(this,vm,c));
+        InspectorSection(c.Kind==CardKind.Sticky?"Note":"Workspace notes");
+        InspectorText(string.IsNullOrWhiteSpace(c.Body)?"No workspace notes.":c.Body,12,false,string.IsNullOrWhiteSpace(c.Body));
+        if(c.Tags.Count>0){InspectorSection("Tags");foreach(var s in c.Tags)InspectorText("#   "+s,12,false,true);}
+        InspectorButton("Edit properties…",()=>EditProperties(c));
+        int count=vm.Board.Threads.Count(t=>t.From.CardId==c.Id||t.To.CardId==c.Id);
+        InspectorSection("Connections");InspectorText($"{count} {(count==1?"string":"strings")}   ·   {c.Pins.Count} {(c.Pins.Count==1?"pin":"pins")}",12,false,true);
+        if(count>0)InspectorButton("Isolate connections ▾",()=>Menu(null,[("Direct connections","iso1"),("Two levels","iso2"),("Connected cluster","isoall"),("Exit isolation","uniso")]));
+    }
+    private sealed record Pick(Guid? Id,string Name){public override string ToString()=>Name;}
+    private void EditProperties(Card c)
+    {
+        var d=new EditorDialog(this,"Card properties");var title=d.TextField("Title",c.Title,required:true);var body=d.TextField(c.Kind==CardKind.Sticky?"Note":"Workspace notes / description",c.Body,true);
+        var tags=d.TextField("Tags   ·   separate with commas, nest with >",string.Join(", ",c.Tags));var color=d.TextField("Color",c.Color);
+        d.Validate(()=>EditorDialog.ValidColor(color.Text)?null:"Use a six-digit hex color.");
+        var groups=new List<Pick>{new(null,"None")};var excluded=new BoardGraph(vm.Board).WithMembers([c.Id]);
+        groups.AddRange(vm.Board.Cards.Where(x=>x.Kind==CardKind.Group&&!excluded.Contains(x.Id)).Select(x=>new Pick(x.Id,x.Title)));
+        var group=d.Choice("Parent group",groups,groups.FirstOrDefault(g=>g.Id==c.GroupId)??groups[0]);
+        TextBox? opacity=null,border=null,url=null;ComboBox? dest=null;
+        if(c.Kind==CardKind.Group){opacity=d.NumberField("Fill opacity",c.Opacity,0,1);border=d.TextField("Border color",c.BorderColor);d.Validate(()=>EditorDialog.ValidColor(border.Text)?null:"Enter a valid border color.");}
+        if(c.Kind==CardKind.Link){url=d.TextField("Web address",c.Link??"");d.Validate(()=>WebAddress(url.Text)==null?"Enter an HTTP or HTTPS address.":null);}
+        if(c.Kind==CardKind.Portal){var boards=vm.State.Nodes.Where(n=>n.Board!=null).ToList();dest=d.Choice("Linked board",boards,boards.FirstOrDefault(n=>n.Id==c.TargetBoard)??boards[0]);}
+        if(!d.Ask())return;vm.Edit("Edit card",_=>{
+            c.Title=title.Text.Trim();if(c.Body!=body.Text)c.RichText=null;c.Body=body.Text;c.Color=color.Text;c.Tags=WorkspaceOps.ParseTags(tags.Text).ToList();
+            new BoardGraph(vm.Board).SetGroup(c,((Pick)group.SelectedItem).Id);
+            if(opacity!=null)c.Opacity=EditorDialog.Number(opacity);if(border!=null)c.BorderColor=border.Text;if(url!=null)c.Link=url.Text.Trim();if(dest?.SelectedItem is Node n)c.TargetBoard=n.Id;
+        });
+    }
+    private void EditString(ThreadLink t)
+    {
+        var d=new EditorDialog(this,"String properties");var label=d.TextField("Label",t.Label);var color=d.TextField("Color",t.Color);
+        d.Validate(()=>EditorDialog.ValidColor(color.Text)?null:"Enter a six-digit hex color.");
+        var shape=d.Choice("Style",Enum.GetValues<StringShape>(),t.Shape);var direction=d.Choice("Direction",Enum.GetValues<Direction>(),t.Direction);
+        var pattern=d.Choice("Pattern",Enum.GetValues<StringPattern>(),t.Pattern);var thick=d.NumberField("Thickness",t.Thickness,.5,16);var opacity=d.NumberField("Opacity",t.Opacity,.05,1);
+        var sag=d.NumberField("String sag",t.Sag,0,400);var bend=d.NumberField("Curvature",t.Bend,.05,.95);
+        if(d.Ask())vm.Edit("Edit string",_=>{t.Label=label.Text;t.Color=color.Text;t.Shape=(StringShape)shape.SelectedItem;t.Direction=(Direction)direction.SelectedItem;t.Pattern=(StringPattern)pattern.SelectedItem;t.Thickness=EditorDialog.Number(thick);t.Opacity=EditorDialog.Number(opacity);t.Sag=EditorDialog.Number(sag);t.Bend=EditorDialog.Number(bend);});
+    }
+}
