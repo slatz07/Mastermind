@@ -29,6 +29,7 @@ public partial class MainWindow:Window
         vm.SceneChanged+=UpdateChrome;vm.SaveError+=Report;
         noticeTimer.Tick+=(_,_)=>{noticeTimer.Stop();NoticeBox.Visibility=Visibility.Collapsed;};
         watcher.Tick+=(_,_)=>CheckSources();watcher.Start();
+        StartUpdateChecks();
         ContentRendered+=(_,_)=>{if(!vm.Board.Camera.Initialized)Surface.Fit();if(vm.Board.Cards.FirstOrDefault(c=>c.Kind==CardKind.Slide) is Card c)Surface.Select([c.Id]);Surface.Focus();};
         UpdateChrome();SetTool(BoardTool.Select);
     }
@@ -99,7 +100,8 @@ public partial class MainWindow:Window
                 case "collapse":if(Surface.Primary is Card g && g.Kind==CardKind.Group)vm.Edit("Toggle group",_=>g.Collapsed=!g.Collapsed);break;
                 case "iso1":case "iso2":case "isoall":case "uniso":Surface.Isolate(id=="iso1"?1:id=="iso2"?2:id=="isoall"?int.MaxValue:0);break;
                 case "inspect":if(Surface.Primary is Card inspect)OpenCard(inspect);break;
-                case "search":SearchWorkspace();break;case "settings":Settings();break;
+                case "search":SearchWorkspace();break;case "settings":await Settings();break;
+                case "installupdate":await InstallAvailableUpdate();break;
                 case "attachment":await AddAttachments();break;case "import":await Import();break;case "refresh":await RefreshSource();break;
                 case "paths":ShowPaths();break;case "backup":await Backup();break;case "restore":await Restore();break;
                 default:if(id.StartsWith("layout")&&Enum.TryParse<LayoutKind>(id[6..],out var layout))Arrange(layout);break;

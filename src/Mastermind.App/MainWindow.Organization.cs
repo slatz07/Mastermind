@@ -171,12 +171,28 @@ public partial class MainWindow
         if(match.Card is Guid id)Surface.FocusCard(vm.Board.Cards.First(c=>c.Id==id));
     }
     private sealed record SearchMatch(string Label,Guid Board,Guid? Card);
-    private void Settings()
+    private async Task Settings()
     {
         var current=vm.State.Settings;var d=new EditorDialog(this,"Workspace settings");var theme=d.Choice("Appearance",Enum.GetValues<Appearance>(),current.Theme);
         var grid=d.Check("Show canvas grid",current.Grid);var snap=d.Check("Snap cards to grid and alignment guides",current.Snap);
         var watch=d.Check("Notify when source presentations change",current.WatchSources);
         var hide=d.Check("Hide cards that do not match the selected tags",current.HideUnmatchedTags);
-        if(d.Ask()){vm.Edit("Workspace settings",_=>{current.Theme=(Appearance)theme.SelectedItem;current.Grid=grid.IsChecked==true;current.Snap=snap.IsChecked==true;current.WatchSources=watch.IsChecked==true;current.HideUnmatchedTags=hide.IsChecked==true;Theme.Apply(current.Theme);});SetTool(Surface.Tool);}
+        var version = updates.CurrentVersion?.ToString() ?? typeof(App).Assembly.GetName().Version?.ToString(3);
+        d.Fields.Children.Add(EditorDialog.Caption($"Mastermind {version}"));
+        bool checkNow = false;
+        CheckBox? automatic = null;
+        if (updates.IsInstalled)
+        {
+            automatic = d.Check("Check for app updates automatically", current.CheckForAppUpdates);
+            var check = new Button { Content = "Check for updates", HorizontalAlignment = HorizontalAlignment.Left };
+            check.Click += (_, _) => { checkNow = true; d.DialogResult = true; };
+            d.Fields.Children.Add(check);
+        }
+        else
+        {
+            d.Fields.Children.Add(new TextBlock { Text = "Install Mastermind-Setup.exe to receive updates.", TextWrapping = TextWrapping.Wrap });
+        }
+        if(d.Ask()){vm.Edit("Workspace settings",_=>{current.Theme=(Appearance)theme.SelectedItem;current.Grid=grid.IsChecked==true;current.Snap=snap.IsChecked==true;current.WatchSources=watch.IsChecked==true;current.HideUnmatchedTags=hide.IsChecked==true;current.CheckForAppUpdates=automatic?.IsChecked??current.CheckForAppUpdates;Theme.Apply(current.Theme);});SetTool(Surface.Tool);}
+        if (checkNow) await CheckForAppUpdates(true);
     }
 }

@@ -6,10 +6,13 @@
     <UseWPF>true</UseWPF>
     <AssemblyName>Mastermind</AssemblyName>
     <RootNamespace>Mastermind.App</RootNamespace>
+    <StartupObject>Mastermind.App.Program</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Mastermind.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup><None Include="../../samples/*.pptx;../../samples/*.pdf;../../samples/*.mindboard" Link="Samples/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <InternalsVisibleTo Include="Mastermind.DesktopChecks" />
+    <PackageReference Include="Velopack" Version="1.2.161" />
     <None Include="../../third_party/pdfium/win-x64/pdfium.dll" Link="pdfium.dll" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../third_party/pdfium/licenses/*" Link="Licenses/pdfium/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../third_party/licenses/*.txt" Link="Licenses/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

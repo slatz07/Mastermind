@@ -10,6 +10,7 @@
         <Border Background="{DynamicResource Line}" Width="1" Height="19"/><Button Content="Workspace  ▾" Tag="workspace" Click="Act" Margin="8,0,0,0" ToolTip="Projects, backups and settings"/>
       </StackPanel>
       <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Button x:Name="UpdateButton" Content="Update available" Tag="installupdate" Click="Act" Visibility="Collapsed" Style="{StaticResource Framed}"/>
         <Button Content="⌕  Search" Tag="search" Click="Act" ToolTip="Search every board (Ctrl+F)"/>
         <Button Content="Settings" Tag="settings" Click="Act"/><Button Content="Presentation paths  ↗" Tag="paths" Click="Act" Style="{StaticResource Framed}" Margin="9,0,0,0"/>
       </StackPanel><Border/>
