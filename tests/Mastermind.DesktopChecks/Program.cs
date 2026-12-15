@@ -27,6 +27,7 @@ internal static class Program
             PortableProject.Write(args[sample+1],workspace,vault);
             return 0;
         }
+        Velopack.VelopackApp.Build().SetAutoApplyOnStartup(false).Run();
         var app=new App.App();app.InitializeComponent();int exit=1;
         var timer=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(160)};
         timer.Tick+=async(_,_)=>{
