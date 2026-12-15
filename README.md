@@ -4,6 +4,12 @@ Mastermind is an offline Windows desktop workspace for organizing PowerPoint sli
 
 ## Open the app
 
+Download **Mastermind-Setup.exe** for Windows x64 and double-click it. The installer includes the .NET Desktop Runtime and adds Mastermind to the Start menu. Open **Settings** to see the installed version or select **Check for updates**. Mastermind also checks on startup and every 12 hours while open. Select the update button to download the new version, save the workspace and restart. [Download the latest installer](https://github.com/slatz07/Mastermind/releases/latest/download/Mastermind-Setup.exe)
+
+If you previously used the ZIP, close that copy and open Mastermind from the Start menu after installing. Both editions use the same workspace in `%LOCALAPPDATA%\Mastermind`.
+
+### Portable ZIP
+
 Extract the entire Windows x64 ZIP and open **Mastermind.exe**. The standard package uses the **.NET 10 Desktop Runtime (x64)**. A package with `-standalone` in its name includes the runtime. The first launch opens the **Working memory** sample board. [Microsoft .NET 10 downloads](https://dotnet.microsoft.com/download/dotnet/10.0)
 
 The sample includes three slides, a magnetic group, a sticky note, a nested reading board and a saved presentation path. Double-click the **Reading notes** portal to visit the nested board. Use **Alt+Left** to return. Choose **Workspace → New project** to start your own.
@@ -78,3 +84,23 @@ dotnet run --project src/Mastermind.App -c Release
 ```
 
 The packaging script writes a ZIP under `artifacts/release`. Use `-SelfContained` to include the runtime. Both scripts accept `-PackageSources` for an offline NuGet feed. **ARCHITECTURE.md** describes the layers and persistence model. **TESTING.md** lists the acceptance checks and the separate desktop Office test.
+
+## Publish a Windows update
+
+Run these commands in PowerShell from the Mastermind project. To build and try an installer locally, run the first command. Open the resulting `artifacts\installer\0.1.0\Mastermind-Setup.exe`.
+
+```powershell
+.\tools\build-installer.ps1 -Version 0.1.0
+```
+
+Sign in to GitHub CLI as **slatz07** and publish the tested build to [slatz07/Mastermind](https://github.com/slatz07/Mastermind/releases). The script uploads the installer, the full update package and its feed to a draft, verifies their hashes on GitHub and publishes it. You can rerun the command after an interrupted upload.
+
+```powershell
+.\tools\publish-release.ps1 -Version 0.1.0 -Notes "First public Windows installer."
+```
+
+For the next release, use a higher version and describe your changes. The publish command builds the new version when its local installer is missing. For a local test first, run the build command with that same version. The public download link above always serves the latest published installer.
+
+```powershell
+.\tools\publish-release.ps1 -Version 0.1.1 -Notes "Describe what changed."
+```
