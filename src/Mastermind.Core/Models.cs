@@ -150,6 +150,7 @@ public sealed class Preferences
     public bool Grid { get; set; } = true;
     public bool Snap { get; set; } = true;
     public bool WatchSources { get; set; }
+    public bool CheckForAppUpdates { get; set; } = true;
     public bool HideUnmatchedTags { get; set; }
     public List<Guid> RecentBoards { get; set; } = [];
 }
