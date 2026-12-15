@@ -31,13 +31,7 @@ function Copy-SourceTree([string]$From, [string]$To) {
 
 Push-Location $root
 try {
-    $publish = @('publish','src/Mastermind.App/Mastermind.App.csproj','-c','Release','-r','win-x64',
-        '--self-contained', $SelfContained.IsPresent.ToString().ToLowerInvariant(),'-o',$stage,
-        '--disable-build-servers','-m:1','-p:DebugType=None','-p:DebugSymbols=false')
-    foreach ($source in $PackageSources) { $publish += @('--source',$source) }
-    if ($RuntimeFrameworkVersion) { $publish += "-p:RuntimeFrameworkVersion=$RuntimeFrameworkVersion" }
-    & dotnet @publish
-    if ($LASTEXITCODE -ne 0) { throw "dotnet publish exited with $LASTEXITCODE." }
+    & (Join-Path $PSScriptRoot 'publish-app.ps1') -Destination $stage -SelfContained:$SelfContained -PackageSources $PackageSources -RuntimeFrameworkVersion $RuntimeFrameworkVersion
 
     $sourceTree = [IO.Directory]::CreateDirectory((Join-Path $stage 'Source')).FullName
     foreach ($name in 'src','tests','samples','tools','third_party') {
@@ -50,20 +44,6 @@ try {
     foreach ($name in 'Mastermind.slnx','Directory.Build.props','global.json','.gitignore') {
         Copy-Item -LiteralPath (Join-Path $root $name) -Destination $sourceTree
     }
-    if ($SelfContained) {
-        $runtime = Get-Content -Raw (Join-Path $stage 'Mastermind.runtimeconfig.json') | ConvertFrom-Json
-        $assets = Get-Content -Raw (Join-Path $root 'src/Mastermind.App/obj/project.assets.json') | ConvertFrom-Json
-        foreach ($framework in $runtime.runtimeOptions.includedFrameworks) {
-            $package = $framework.name.ToLowerInvariant() + '.runtime.win-x64'
-            $folder = $assets.packageFolders.PSObject.Properties.Name | ForEach-Object {
-                Join-Path (Join-Path $_ $package) $framework.version
-            } | Where-Object { Test-Path -LiteralPath $_ -PathType Container } | Select-Object -First 1
-            if (-not $folder) { throw "Cannot locate notices for $package $($framework.version)." }
-            $output = [IO.Directory]::CreateDirectory((Join-Path $stage ('Licenses/' + $framework.name))).FullName
-            Get-ChildItem -File -LiteralPath $folder | Where-Object { $_.Name -in 'LICENSE','LICENSE.TXT','THIRD-PARTY-NOTICES.TXT' } | Copy-Item -Destination $output
-        }
-    }
-
     $expected = 'Mastermind.exe','Mastermind.dll','Mastermind.runtimeconfig.json','e_sqlite3.dll','pdfium.dll',
         'Samples/Working-memory.pptx','Samples/Working-memory.mindboard','Samples/Recall-cues.pdf','Samples/Recall-cues.pptx','Source/Mastermind.slnx',
         'Licenses/pdfium/pdfium.txt','Licenses/Apache-2.0.txt','Licenses/MIT.txt'
