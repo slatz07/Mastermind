@@ -18,6 +18,7 @@ public partial class MainWindow
         var p=DropPoint;var dest=destination?.SelectedItem as Node;
         var card=new Card{Kind=kind,Title=string.IsNullOrWhiteSpace(title.Text)?dest!.Name:title.Text.Trim(),Body=body?.Text??"",Link=url?.Text,TargetBoard=dest?.Id,X=p.X,Y=p.Y,Width=260,Height=kind==CardKind.Portal?76:158,
             Color=kind==CardKind.Sticky?"#F3DE9D":kind==CardKind.Portal?"#637D76":"#A24C5B",Z=NextLayer()};
+        card.GroupId=Surface.IsolatedGroup;
         vm.Edit("Add card",_=>vm.Board.Cards.Add(card));Surface.Select([card.Id]);Surface.Focus();
     }
     private int NextLayer()=>vm.Board.Cards.Count==0?1:vm.Board.Cards.Max(c=>c.Z)+1;
@@ -80,7 +81,7 @@ public partial class MainWindow
     {
         try
         {
-            if(c.Kind==CardKind.Portal){if(c.TargetBoard is Guid id)Navigate(id);else Notice("The linked board was deleted. Choose a new destination in the inspector.");}
+            if(c.Kind==CardKind.Portal){if(c.TargetBoard is Guid id)Navigate(id);else Notice("The linked board was deleted. Choose a new destination in the Details Dashboard.");}
             else if(c.Kind==CardKind.Group)vm.Edit("Toggle group",_=>c.Collapsed=!c.Collapsed);
             else if(c.Kind==CardKind.Image && (c.Asset==null||!File.Exists(vm.Vault.Resolve(c.Asset))))await Relink(c);
             else if(c.Kind==CardKind.Slide||c.Kind==CardKind.Image)new InspectorWindow(this,vm,c).ShowDialog();
@@ -91,7 +92,7 @@ public partial class MainWindow
                 if(c.Kind==CardKind.Pdf && Path.GetExtension(c.Asset)==".pdf")Process.Start(new ProcessStartInfo(vm.Vault.Resolve(c.Asset)){UseShellExecute=true});
                 else SaveAttachment(c);
             }
-            else if(c.Kind==CardKind.Text)RichEditor.Edit(this,vm,c);else EditProperties(c);
+            else if(c.Kind is CardKind.Text or CardKind.Sticky)RichEditor.Edit(this,vm,c);else EditProperties(c);
         }catch(Exception ex){Report(ex);}
     }
     private void SaveAttachment(Card c)

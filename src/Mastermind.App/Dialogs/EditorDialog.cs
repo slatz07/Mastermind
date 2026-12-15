@@ -14,6 +14,7 @@ internal sealed class EditorDialog:Window
     private readonly List<Func<string?>> validators=[];
     public EditorDialog(Window owner,string title,string? description=null,double width=430)
     {
+        Style=(Style)FindResource(typeof(Window));
         Owner=owner;Title=title;Width=width;MaxHeight=Math.Max(480,SystemParameters.WorkArea.Height-70);MinWidth=330;
         WindowStartupLocation=WindowStartupLocation.CenterOwner;SizeToContent=SizeToContent.Height;ShowInTaskbar=false;ResizeMode=ResizeMode.CanResizeWithGrip;
         var root=new DockPanel{Margin=new(22,18,22,17)};Content=root;
@@ -37,6 +38,23 @@ internal sealed class EditorDialog:Window
         var text=TextField(label,value.ToString(CultureInfo.InvariantCulture));validators.Add(()=>double.TryParse(text.Text,NumberStyles.Float,CultureInfo.InvariantCulture,out var v)&&double.IsFinite(v)&&v>=min&&v<=max?null:$"Enter {label.ToLowerInvariant()} between {min} and {max}.");return text;
     }
     public static double Number(TextBox box)=>double.Parse(box.Text,CultureInfo.InvariantCulture);
+    public ColorField ColorPicker(string label,string initial,bool groupPalette=false)
+    {
+        Fields.Children.Add(Caption(label));var field=new ColorField(label,initial,groupPalette);Fields.Children.Add(field);
+        Validate(()=>ValidColor(field.Hex)?null:"Enter a six-digit HEX color for "+label.ToLowerInvariant()+".");
+        return field;
+    }
+    public TextBox OpacityField(double current)
+    {
+        var field=NumberField("Fill opacity",current,0,1);
+        var presets=new WrapPanel{Margin=new(0,5,0,0)};Fields.Children.Add(presets);
+        foreach(var (label,amount) in new[]{("Thin","0.2"),("Thick","0.5"),("Max","1.0")})
+        {
+            var button=new Button{Content=label+"  "+amount,Style=(Style)FindResource("Framed")};
+            button.Click+=(_,_)=>field.Text=amount;presets.Children.Add(button);
+        }
+        return field;
+    }
     public ComboBox Choice<T>(string label,IEnumerable<T> items,T selected)
     {
         Fields.Children.Add(Caption(label));var combo=new ComboBox{ItemsSource=items.ToArray(),MinHeight=30,SelectedItem=selected};Fields.Children.Add(combo);

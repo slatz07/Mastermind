@@ -15,7 +15,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Core and integration tests exited with $LASTEXITCODE." }
     $qa = Join-Path $root ('artifacts/checks-' + [guid]::NewGuid().ToString('N'))
     $desktop = 'tests/Mastermind.DesktopChecks/bin/Release/net10.0-windows/Mastermind.DesktopChecks.dll'
-    & dotnet $desktop --workspace $qa
+    $desktopArgs = @('--workspace',$qa)
+    if ($Office) { $desktopArgs += '--word-check' }
+    & dotnet $desktop @desktopArgs
     if ($LASTEXITCODE -ne 0) { throw "Desktop checks exited with $LASTEXITCODE." }
     if ($Office) {
         & dotnet $desktop --workspace (Join-Path $qa 'office') --office-check (Join-Path $root 'samples/Recall-cues.pptx')

@@ -1,6 +1,6 @@
 # Mastermind
 
-Mastermind is an offline Windows desktop workspace for organizing PowerPoint slides. Import a lecture, connect slides and notes with strings, and turn a chosen sequence back into a PowerPoint presentation. Your boards, speaker-note edits, attachments and source snapshots stay on your computer.
+Mastermind is a Windows desktop workspace for organizing slides, documents and notes. Import a lecture, connect related pages and export a board or a chosen presentation sequence. Your boards, speaker-note edits, attachments and source snapshots stay on your computer.
 
 ## Open the app
 
@@ -16,29 +16,43 @@ The sample includes three slides, a magnetic group, a sticky note, a nested read
 
 ## Import a presentation
 
-1. Click **Import slides** or drop a `.pptx` or `.ppt` onto the canvas.
+1. Choose **Import → Import Slides** or drop a `.pptx` or `.ppt` onto the canvas.
 2. Choose a grid, horizontal or vertical timeline, or stack. Select an expanded group first to place slides inside it. Adjust card width, spacing and columns before importing.
 3. Desktop PowerPoint can render native shapes, tables, charts and text. Legacy `.ppt` conversion also uses desktop PowerPoint. The bundled Working memory deck contains original full-slide images and opens directly.
 4. For a `.pptx` with a matching PDF, select **Use a matching PDF export for slide previews**. Supply one page per slide, including hidden slides, in the original order. Mastermind checks page count and proportions. The PDF supplies the visuals. Slide IDs, editable content and speaker notes come from the PowerPoint file.
 
 To try the PDF route, use **Samples/Recall-cues.pptx** with **Samples/Recall-cues.pdf**. Open **Presentation paths**, add *Recall* followed by *Cue*, and choose **Export editable .pptx**. The new deck contains editable text in the order you chose.
 
+## Import and slice documents
+
+Choose **Import → Import PDF or DOCX** for one slide per page. DOCX import uses desktop Microsoft Word to paginate a read-only copy. **View Slide** displays the page with its comments alongside it. Choose **Import → Import TXT** for plain text. Long text flows onto additional pages.
+
+New slides appear in nearby open space. Drag any selected slide to move the entire batch. To split a page, right-click it and choose **Slice**, or use the **Details Dashboard**. Click to place one or more horizontal cuts and click a line again to remove it. Choose **Slice** to make individual slides. **Ctrl+Z** restores the original page, pins, strings and presentation paths in one step.
+
 ## Organize a board
 
 | Action | Control |
 | --- | --- |
-| Select and move | Click and drag. Ctrl-click or Shift-click extends the selection. Drag on empty space to select an area. |
+| Navigate and move | **Hand** is the default. Drag blank space to pan or drag a card to move it. Ctrl-click or Shift-click extends the selection. Choose **Select** to draw a selection rectangle. |
+| Rename a board | Click its title above the toolbar. Press Enter or click away to save. Escape cancels. |
 | Resize or layer | Drag the lower-right handle. Right-click for layer order, duplicate or fit selection. |
-| Connect regions of slides | Choose **Pin** and click each region. Choose **String**, then click the two pins. The inspector edits color, line style, arrows and labels. |
+| Connect regions of slides | Choose **Elements → Pin** for each region. Choose **String**, then click the two pins. The **Details Dashboard** edits color, line style, arrows and labels. |
+| Connect slides or groups | In **Connection**, choose **Arrow**, **Curve**, **Bracket** or **Brace / Curly Bracket**, then click both endpoints. Click a shape name for horizontal or open its submenu for either orientation. |
 | Follow a relationship | Select a connected card and choose **Isolate connections** for direct neighbors, two levels or the connected cluster. Escape exits. |
 | Move a group | Select cards and choose **Group**. Drag the container to move its members. Drop a card into a group to join it. Alt-drag temporarily disables snapping and membership changes. |
-| Collapse or expand | Double-click a group. External strings attach visually to its border while members are hidden. |
-| Add evidence | **+ Card** adds text, images, PDFs, links, local files and portals. Double-click a text card for formatting. Generic attachments can be saved to a location of your choice. |
+| Navigate groups | Click a group or its name under **Groups** to fit it in view. Drag a group into another group to nest it. Double-click to collapse or expand. External strings stay attached to the border. |
+| Manage group contents | Right-click a group to isolate it, edit properties or choose **Edit Ties**. Uncheck the members filter to find items outside the group. **Remove from group** detaches items. **Cut All Ties** deletes strings owned by the group and its subgroups when you save. Escape exits isolation. |
+| Add elements | Use **Elements** for text cards, number bubbles, sticky notes, web links, portals and pins. Right-click a text card or note to edit text, font size and color. **Reset** on a bubble starts the next number at 1 on that board. |
+| Attach files | Choose **Workspace → Attach image or file** or drop the attachment on the board. Dropping a PDF stores it as one attachment. Use **Import** for individual pages. |
 | Organize the hierarchy | Use the sidebar **+** or a node's context menu for projects, folders and boards. Drag a folder or board onto another node to move it. |
 | Tag and search | Enter comma-separated tags in **Edit properties**. Use `Cognition > Memory` for nested tags. Click one or more tags to highlight matches. Settings can hide unmatched cards. |
 | Use the outline | **Outline** shows the project hierarchy, cards and groups. Double-click or press Enter to open an item. F2 edits the selected item. |
 
-## Inspect, refresh and export
+## View, refresh and export
+
+**Export** sits below **Import**. A native `.mindboard` stores the active board and its assets. If it contains portals, choose whether to include boards reachable through them. Use **Workspace → Restore backup** to load the file into a separate workspace or replace the current one after a recovery copy is saved.
+
+**PDF** and **Word** create a single-page image of the board layout, including cards outside the viewport. Collapsed groups remain collapsed. Temporary filters, selection outlines and isolation are omitted. Word export works without Office.
 
 Double-click a slide to zoom, pan, read the original notes and edit speaker notes or workspace annotations. **Save presentation copy with notes** applies the edits from that board to a copy of the source version. Workspace annotations stay on the board.
 

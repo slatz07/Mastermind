@@ -60,10 +60,11 @@ public partial class MainWindow
         var layout=new ImportLayout((LayoutKind)kind.SelectedItem,(int)EditorDialog.Number(columns),EditorDialog.Number(width),EditorDialog.Number(spacing));
         var result=await ReadSource(path,"Importing PowerPoint",usePdf?.IsChecked==true);
         var source=existing??new DeckSource();var g=layout.Kind==LayoutKind.InsideGroup?group:null;
-        var origin=g!=null?new Vec(g.X+24,g.Y+55):Surface.Viewport.Center;List<Card>? added=null;
+        var origin=g!=null?new Vec(g.X+24,g.Y+Math.Max(55,g.TextSize*1.5+24)):Surface.Viewport.Center;List<Card>? added=null;
         var update=existing!=null && existing.Version!=result.Version?PrepareRefresh(existing,result):null;
         vm.Edit("Import presentation",w=>{update?.Invoke(w);added=SlideImport.Apply(w,source,result,w.Board,layout,origin,g?.Id);});
-        Surface.Select(added!.Select(c=>c.Id));Surface.Fit(true);Notice($"{added!.Count} slides imported · {result.Provider}");await vm.FlushAsync();
+        if(added!.Count>0)ShowImported(added);
+        Notice($"{added.Count} slides imported · {result.Provider}");await vm.FlushAsync();
     }
     private async Task RefreshSource()
     {
@@ -85,7 +86,10 @@ public partial class MainWindow
     private async Task Refresh(DeckSource source,string path)
     {
         var result=await ReadSource(path,"Refreshing slides");
+        var prior=vm.Board.Cards.Select(c=>c.Id).ToHashSet();
         vm.Edit("Refresh presentation",PrepareRefresh(source,result));
+        var added=vm.Board.Cards.Where(c=>!prior.Contains(c.Id)).ToList();
+        if(added.Count>0)ShowImported(added);
         await vm.FlushAsync();
         Notice($"Source refreshed · {result.Slides.Count} slides");
     }
@@ -132,6 +136,28 @@ public partial class MainWindow
     {
         var d=new SaveFileDialog{Title="Back up portable workspace",FileName="Mastermind-workspace.mindboard",Filter="Mastermind workspace backup|*.mindboard"};
         if(d.ShowDialog(this)!=true)return false;var snapshot=Codec.Clone(vm.State);await Task.Run(()=>PortableProject.Write(d.FileName,snapshot,vm.Vault));Notice("Workspace backup saved.");return true;
+    }
+    private async Task ExportBoard(string format)
+    {
+        var name=vm.BoardName;
+        var title=string.Concat(name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
+        var save=new SaveFileDialog{Title="Export board",FileName=title+"."+format,DefaultExt="."+format,
+            Filter=format switch{"mindboard"=>"Mastermind board|*.mindboard","pdf"=>"PDF|*.pdf",_=>"Word document|*.docx"}};
+        if(save.ShowDialog(this)!=true)return;
+        if(!Path.GetExtension(save.FileName).Equals("."+format,StringComparison.OrdinalIgnoreCase))throw new IOException("Choose a ."+format+" filename.");
+        if(format=="mindboard")
+        {
+            bool include=vm.Board.Cards.Any(c=>c.TargetBoard.HasValue && c.TargetBoard!=vm.State.ActiveBoard) &&
+                Confirm("Include boards reachable through portals in this file? Choose No to export only this board and leave its external portals unlinked.");
+            var snapshot=WorkspaceOps.BoardExport(vm.State,include);
+            await Task.Run(()=>PortableProject.Write(save.FileName,snapshot,vm.Vault));
+        }
+        else
+        {
+            var snapshot=Surface.Snapshot();
+            await Task.Run(()=>BoardExporter.Write(save.FileName,snapshot,name));
+        }
+        Notice("Exported "+Path.GetFileName(save.FileName));
     }
     private async Task Restore()
     {

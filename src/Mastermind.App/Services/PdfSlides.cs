@@ -40,6 +40,21 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
             return count;
         }), cancel);
 
+    internal static void ReadPages(string pdfFile,string output,Action<int,string> receive,
+        IProgress<string>? progress,CancellationToken cancel)
+    {
+        ReadDocument(pdfFile,(document,count)=>{
+            for(int number=1;number<=count;number++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                progress?.Report($"Rendering page {number} of {count}…");
+                RenderPage(document,number,output,1680,null);
+                receive(number,output);
+            }
+            return count;
+        });
+    }
+
     // PDFium requires serialized calls. The mapped bytes must outlive the document.
     private static readonly object Gate = new();
     private static T ReadDocument<T>(string path, Func<nint,int,T> read)

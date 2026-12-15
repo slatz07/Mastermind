@@ -15,6 +15,7 @@ public sealed partial class BoardSurface
     private Pin? dragPin;
     private Box startBounds;
     private bool dragged;
+    private Guid? clickedGroup;
     private Vec Screen(MouseEventArgs e){var p=e.GetPosition(this);return new(p.X,p.Y);}
     private Card? Hit(Vec world,bool groupsOnly=false)
     {
@@ -28,36 +29,65 @@ public sealed partial class BoardSurface
         var threshold=8/Cam.Zoom;
         return threads.Query(new Box(world.X-threshold,world.Y-threshold,threshold*2,threshold*2)).LastOrDefault(t=>graph.TryLine(t,out var a,out var b)&&Curve(t,a,b).StrokeContains(PenOf(Brushes.Black,threshold*2),Pt(world)));
     }
+    private ThreadLink NewLine()
+    {
+        if(Tool!=BoardTool.Connection)return new();
+        return new(){IsConnection=true,Shape=ConnectionShape,Orientation=Orientation,
+            Direction=ConnectionShape==StringShape.Straight?Direction.Forward:Direction.Undirected};
+    }
+    internal void PlaceBubble(Vec at)
+    {
+        var group=Hit(at,true)??(IsolatedGroup is Guid root?graph.Items[root]:null);
+        var bubble=new Card{Kind=CardKind.NumberBubble,Title=B.NextBubble.ToString(),Width=46,Height=46,
+            X=at.X-23,Y=at.Y-23,GroupId=group?.Id,Z=B.Cards.Select(c=>c.Z).DefaultIfEmpty().Max()+1};
+        Vm.Edit("Place number bubble",_=>{B.Cards.Add(bubble);B.NextBubble++;});
+        Select([bubble.Id]);SetTool(BoardTool.Hand);
+    }
+    internal void Connect(Endpoint end)
+    {
+        if(pending==null){pending=end;Hint?.Invoke("Choose the other card or pin.");}
+        else if(pending.Value!=end)
+        {
+            var line=NewLine();line.From=pending.Value;line.To=end;
+            Vm.Edit("Connect objects",_=>B.Threads.Add(line));
+            SetTool(BoardTool.Hand);Select([]);SelectedThread=line;SelectionChanged?.Invoke();Hint?.Invoke("Connected.");
+        }
+        InvalidateVisual();
+    }
     protected override void OnMouseWheel(MouseWheelEventArgs e){base.OnMouseWheel(e);if(Vm==null)return;ZoomAt(Screen(e),Math.Pow(1.16,e.Delta/120d));e.Handled=true;}
     protected override void OnMouseDown(MouseButtonEventArgs e)
     {
-        base.OnMouseDown(e);if(Vm==null)return;Focus();
+        base.OnMouseDown(e);if(Vm==null)return;Focus();StopFit();
         startScreen=Screen(e);pointer=startWorld=Cam.ToWorld(startScreen);startCamera=new(Cam.X,Cam.Y);dragged=false;
-        var card=Hit(pointer);var pin=HitPin(card,pointer);
+        var card=Hit(pointer);
+        // A group can move under the pointer as the camera starts fitting it.
+        if(e.ClickCount==2 && e.ChangedButton==MouseButton.Left && clickedGroup is Guid groupId && graph.Items.TryGetValue(groupId,out var previous))card=previous;
+        clickedGroup=null;
+        var pin=HitPin(card,pointer);
         var edge=card==null||card.Kind==CardKind.Group&&!card.Collapsed?HitThread(pointer):null;
         if(e.ChangedButton==MouseButton.Right)
         {
             if(card==null && edge==null)Select([]);
-            if(card!=null && !Selected.Contains(card.Id))Select([card.Id]);
+            if(card!=null && (!Selected.Contains(card.Id) || card.Kind is CardKind.Group or CardKind.NumberBubble or CardKind.Sticky or CardKind.Text || card.Page!=null || SelectedPin!=null))Select([card.Id]);
             if(edge!=null){Select([]);SelectedThread=edge;SelectionChanged?.Invoke();}
             if(pin!=null){SelectedPin=pin;SelectionChanged?.Invoke();}
             MenuRequested?.Invoke(pointer);e.Handled=true;return;
         }
-        if(e.ChangedButton==MouseButton.Middle || (e.ChangedButton==MouseButton.Left&&(Tool==BoardTool.Hand||Keyboard.IsKeyDown(Key.Space))))
+        if(e.ChangedButton==MouseButton.Middle || (e.ChangedButton==MouseButton.Left&&(Tool==BoardTool.Hand && card==null && edge==null || Keyboard.IsKeyDown(Key.Space))))
         {gesture="pan";CaptureMouse();Cursor=Cursors.ScrollAll;e.Handled=true;return;}
         if(e.ChangedButton!=MouseButton.Left)return;
         e.Handled=true;
+        if(Tool==BoardTool.NumberBubble){PlaceBubble(pointer);return;}
         if(Tool==BoardTool.Pin)
         {
             if(card!=null){var p=new Pin{U=Math.Clamp((pointer.X-card.X)/card.Width,0,1),V=Math.Clamp((pointer.Y-card.Y)/card.Height,0,1)};
-                Vm.Edit("Place pushpin",_=>card.Pins.Add(p));Select([card.Id]);SelectedPin=p;SelectionChanged?.Invoke();}return;
+                Vm.Edit("Place pushpin",_=>card.Pins.Add(p));Select([card.Id]);SelectedPin=p;SelectionChanged?.Invoke();}
+            SetTool(BoardTool.Hand);return;
         }
-        if(Tool==BoardTool.String)
+        if(Tool is BoardTool.String or BoardTool.Connection)
         {
-            if(card==null)return;var end=new Endpoint(card.Id,pin?.Id);
-            if(pending==null){pending=end;Hint?.Invoke("Choose the other card or pin.");}
-            else if(pending.Value!=end){var line=new ThreadLink{From=pending.Value,To=end};Vm.Edit("Connect objects",_=>B.Threads.Add(line));pending=null;Select([]);SelectedThread=line;SelectionChanged?.Invoke();Hint?.Invoke("String connected.");}
-            InvalidateVisual();return;
+            if(card!=null)Connect(new(card.Id,pin?.Id));else SetTool(BoardTool.Hand);
+            return;
         }
         if(card!=null && Selected.Contains(card.Id) && Math.Abs(pointer.X-card.Bounds.Right)<=9/Cam.Zoom && Math.Abs(pointer.Y-card.Bounds.Bottom)<=9/Cam.Zoom && !card.Collapsed)
         {gesture="resize";target=card;startBounds=card.Bounds;before=Codec.Write(Vm.State);CaptureMouse();return;}
@@ -101,7 +131,10 @@ public sealed partial class BoardSurface
             delta=origin-moving[target.Id];foreach(var (id,old) in moving){var c=graph.Items[id];c.X=old.X+delta.X;c.Y=old.Y+delta.Y;}
         }
         else if(gesture=="resize"&&target!=null)
-        { target.Width=Math.Max(104,startBounds.W+delta.X);target.Height=Math.Max(64,startBounds.H+delta.Y); }
+        {
+            if(target.Kind==CardKind.NumberBubble)target.Width=target.Height=Math.Max(28,startBounds.W+delta.X);
+            else {target.Width=Math.Max(104,startBounds.W+delta.X);target.Height=Math.Max(64,startBounds.H+delta.Y);}
+        }
         else if(gesture=="pin"&&target!=null&&dragPin!=null)
         {dragPin.U=Math.Clamp((pointer.X-target.X)/target.Width,0,1);dragPin.V=Math.Clamp((pointer.Y-target.Y)/target.Height,0,1);}
         InvalidateVisual();
@@ -120,10 +153,18 @@ public sealed partial class BoardSurface
             {
                 var c=graph.Items[id];if(c.GroupId.HasValue&&moving.ContainsKey(c.GroupId.Value))continue;
                 var parent=cards.Query(new(c.Bounds.Center.X,c.Bounds.Center.Y,1,1)).Where(g=>g.Kind==CardKind.Group&&!g.Collapsed&&!moving.ContainsKey(g.Id)&&g.Bounds.Contains(c.Bounds.Center)).OrderByDescending(g=>depth.GetValueOrDefault(g.Id)).FirstOrDefault();
-                graph.SetGroup(c,parent?.Id);
+                if(c.Id==IsolatedGroup)continue;
+                graph.SetGroup(c,parent?.Id??IsolatedGroup);
+                if(c.Kind==CardKind.Group)graph.Enclose(c);
             }
         }
+        if(mode=="move" && !dragged && target!=null && Selected.Count>1 && (Keyboard.Modifiers&(ModifierKeys.Control|ModifierKeys.Shift))==0)
+            Select([target.Id]);
+        var focus=mode=="move" && !dragged && Selected.Count==1 && target?.Kind==CardKind.Group?target:null;
         var old=before;EndGesture();if(old!=null && dragged)Vm.History.Commit(mode,old);else InvalidateVisual();
+        if(mode=="pan" && !dragged && Tool==BoardTool.Hand && e.ChangedButton==MouseButton.Left)Select([]);
+        if(Tool==BoardTool.Select && mode!="pan")SetTool(BoardTool.Hand);
+        if(focus!=null){clickedGroup=focus.Id;FitGroup(focus);}
     }
     private void EndGesture(){gesture="";before=null;moving.Clear();guideX=guideY=null;target=null;dragPin=null;if(IsMouseCaptured)ReleaseMouseCapture();Cursor=Tool==BoardTool.Hand?Cursors.Hand:Tool==BoardTool.Select?Cursors.Arrow:Cursors.Cross;}
     public void CancelGesture()

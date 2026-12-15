@@ -51,17 +51,53 @@ public static class SlideImport
                 c.SourceRemoved=false;c.SpeakerNotes=slide.Notes;c.SourceTitle=slide.Title;c.Aspect=slide.Aspect;
             }
         }
-        if(group is Guid g && newItems.Count>0)
-        {
-            var container=board.Cards.First(c=>c.Id==g);
-            var extent=newItems.Select(c=>c.Bounds).Append(container.Bounds).Aggregate(Box.Union);
-            container.Width=Math.Max(container.Width,extent.Right-container.X+24);container.Height=Math.Max(container.Height,extent.Bottom-container.Y+24);
-        }
+        Place(board,newItems,group);
         source.Path=result.SourcePath;source.Version=result.Version;source.LastWriteUtc=result.LastWrite;
         source.SlideKeys=result.Slides.Select(s=>s.Key).ToList();
         if(!refresh && w.Nodes.FirstOrDefault(n=>ReferenceEquals(n.Board,board)) is Node owner && !source.ImportedBoards.Contains(owner.Id))
             source.ImportedBoards.Add(owner.Id);
         if(w.Sources.All(s=>s.Id!=source.Id))w.Sources.Add(source);
         return newItems;
+    }
+
+    // Move the whole layout as a unit. Each sweep advances beyond the blocking
+    // rectangles, so sparse boards and very large containers need no grid search.
+    public static void Place(Board board,IReadOnlyCollection<Card> added,Guid? group=null)
+    {
+        if(added.Count==0)return;
+        var graph=new BoardGraph(board);
+        var skip=added.Select(c=>c.Id).ToHashSet();
+        if(group is Guid id)
+        {
+            var container=graph.Items[id];
+            foreach(var parent in graph.Parents(container).Prepend(container))
+            {
+                skip.Add(parent.Id);parent.Collapsed=false;
+            }
+        }
+        var occupied=board.Cards.Where(c=>!skip.Contains(c.Id)).Select(c=>c.Bounds.Pad(24)).ToArray();
+        var layout=added.Select(c=>c.Bounds).Aggregate(Box.Union);
+        Vec Sweep(bool horizontal,int sign)
+        {
+            double offset=0;
+            var obstacles=horizontal
+                ? occupied.Where(b=>b.Bottom>layout.Y && b.Y<layout.Bottom)
+                : occupied.Where(b=>b.Right>layout.X && b.X<layout.Right);
+            foreach(var b in obstacles.OrderBy(b=>horizontal?(sign>0?b.X:-b.Right):(sign>0?b.Y:-b.Bottom)))
+            {
+                var low=horizontal?b.X-layout.Right:b.Y-layout.Bottom;
+                var high=horizontal?b.Right-layout.X:b.Bottom-layout.Y;
+                if(offset>low && offset<high)offset=sign>0?high:low;
+            }
+            return horizontal?new(offset,0):new(0,offset);
+        }
+        Vec[] candidates=group.HasValue?[Sweep(true,1),Sweep(false,1)]:
+            [Sweep(true,1),Sweep(false,1),Sweep(true,-1),Sweep(false,-1)];
+        var shift=candidates.MinBy(v=>Math.Abs(v.X)+Math.Abs(v.Y));
+        foreach(var card in added)
+        {
+            card.X+=shift.X;card.Y+=shift.Y;card.GroupId=group;
+            if(group.HasValue)graph.Enclose(card);
+        }
     }
 }

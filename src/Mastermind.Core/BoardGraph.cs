@@ -40,8 +40,40 @@ public sealed class BoardGraph
         return visible;
     }
     public bool IsVisible(Card c) => Representative(c).Id == c.Id;
+    public IEnumerable<Card> Parents(Card card)
+    {
+        for(var id=card.GroupId;id.HasValue;id=Items[id.Value].GroupId)yield return Items[id.Value];
+    }
+    public Guid? Owner(ThreadLink link)
+    {
+        if(link.OverrideGroup)return link.GroupId;
+        var a=Items[link.From.CardId];
+        var b=Items[link.To.CardId];
+        if(a.GroupId==b.GroupId)return a.GroupId;
+        var groups=Parents(a).Prepend(a).Where(c=>c.Kind==CardKind.Group).Select(c=>c.Id).ToHashSet();
+        return Parents(b).Prepend(b).FirstOrDefault(c=>groups.Contains(c.Id))?.Id;
+    }
+    public int CutTies(Board board,Guid group)
+    {
+        var members=WithMembers([group]);
+        return board.Threads.RemoveAll(t=>Owner(t) is Guid id && members.Contains(id));
+    }
+    public void Enclose(Card member)
+    {
+        foreach(var parent in Parents(member))
+        {
+            var margin=member.Bounds.Pad(20);
+            var header=Math.Max(24,parent.TextSize*1.5);
+            var bounds=Box.Union(new(parent.X,parent.Y,parent.Width,parent.Height),
+                new(margin.X,margin.Y-header,margin.W,margin.H+header));
+            parent.X=bounds.X;parent.Y=bounds.Y;parent.Width=bounds.W;parent.Height=bounds.H;
+            member=parent;
+        }
+    }
     public bool TryLine(ThreadLink link, out Vec a, out Vec b)
     {
+        if(link.OverrideGroup && link.GroupId is Guid id && (Items[id].Collapsed || !IsVisible(Items[id])))
+        {a=b=default;return false;}
         var left = Representative(Items[link.From.CardId]);
         var right = Representative(Items[link.To.CardId]);
         a = left.Bounds.Center; b = right.Bounds.Center;
@@ -69,6 +101,7 @@ public sealed class BoardGraph
         var group = new Card { Kind=CardKind.Group,Title=name, X=bounds.X,Y=bounds.Y-24,Width=bounds.W,Height=bounds.H+24,GroupId=commonParent };
         board.Cards.Add(group);
         foreach(var c in roots) c.GroupId=group.Id;
+        new BoardGraph(board).Enclose(group);
         return group;
     }
     private static bool HasAncestor(Card c, HashSet<Guid> ids, Board board)
@@ -92,6 +125,7 @@ public sealed class BoardGraph
         var all = new BoardGraph(board).WithMembers(ids);
         board.Cards.RemoveAll(c=>all.Contains(c.Id));
         board.Threads.RemoveAll(t=>all.Contains(t.From.CardId)||all.Contains(t.To.CardId));
+        foreach(var t in board.Threads)if(t.GroupId is Guid owner && all.Contains(owner))t.GroupId=null;
         foreach(var path in board.Paths) path.Cards.RemoveAll(all.Contains);
     }
     public static void RemovePin(Board board, Card c, Guid pin)

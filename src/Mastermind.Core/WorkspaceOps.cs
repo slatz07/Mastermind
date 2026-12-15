@@ -2,6 +2,31 @@ namespace Mastermind.Core;
 
 public static class WorkspaceOps
 {
+    public static Workspace BoardExport(Workspace source,bool includeLinks=false)
+    {
+        var copy=Workspace.Empty(source.Active.Name);
+        var root=copy.Nodes[0];
+        copy.Nodes=[root];copy.ActiveBoard=source.ActiveBoard;
+        copy.Settings=new Preferences{Theme=source.Settings.Theme,Grid=source.Settings.Grid,Snap=source.Settings.Snap};
+        var ids=new HashSet<Guid>{source.ActiveBoard};
+        var pending=new Queue<Guid>();pending.Enqueue(source.ActiveBoard);
+        while(pending.TryDequeue(out var id))
+        {
+            var node=Codec.Clone(source.Nodes.Single(n=>n.Id==id));
+            node.Parent=root.Id;copy.Nodes.Add(node);
+            foreach(var card in node.Board!.Cards)
+            {
+                if(card.TargetBoard is not Guid target)continue;
+                if(!includeLinks && target!=source.ActiveBoard)card.TargetBoard=null;
+                else if(ids.Add(target))pending.Enqueue(target);
+            }
+        }
+        var used=copy.Nodes.Where(n=>n.Board!=null).SelectMany(n=>n.Board!.Cards).Select(c=>c.SourceId).ToHashSet();
+        copy.Sources=Codec.Clone(source.Sources.Where(s=>used.Contains(s.Id)).ToList());
+        foreach(var deck in copy.Sources)deck.ImportedBoards.RemoveAll(id=>!ids.Contains(id));
+        Validate(copy);
+        return copy;
+    }
     public static IEnumerable<Node> Ancestors(Workspace w, Node n)
     {
         var byId=w.Nodes.ToDictionary(x=>x.Id);
@@ -45,7 +70,7 @@ public static class WorkspaceOps
             if(n.Board!=null)
             {
                 var clip=CardClipboard.Capture(n.Board,n.Board.Cards.Select(c=>c.Id));
-                copy.Board=new Board { Camera=Codec.Clone(n.Board.Camera) };
+                copy.Board=new Board { Camera=Codec.Clone(n.Board.Camera),NextBubble=n.Board.NextBubble };
                 var ids=clip.Paste(copy.Board,new Vec(0,0));
                 foreach(var c in copy.Board.Cards)
                     if(c.TargetBoard is Guid t && map.TryGetValue(t,out var newTarget)) c.TargetBoard=newTarget;
@@ -75,10 +100,12 @@ public static class WorkspaceOps
             for(var p=n.Parent;p.HasValue;p=nodes[p.Value].Parent) Require(nodes.ContainsKey(p.Value)&&seen.Add(p.Value),"Circular or missing parent.");
             if(n.Board is not Board b) continue;
             var items=b.Cards.ToDictionary(c=>c.Id);
+            Require(b.NextBubble>=1,"Invalid number bubble counter.");
             Require(double.IsFinite(b.Camera.X)&&double.IsFinite(b.Camera.Y)&&b.Camera.Zoom is >=.08 and <=6,"Invalid camera.");
             foreach(var c in b.Cards)
             {
                 Require(c.Id!=Guid.Empty && objectIds.Add(c.Id),"Duplicate or empty card identifier.");
+                Require(c.FontSize is null or (>=6 and <=96),"Invalid text size.");
                 if(c.SourceId is Guid sourceId)Require(sourceIds.Contains(sourceId) && !string.IsNullOrEmpty(c.SlideKey),"Missing slide source or identity.");
                 Require(double.IsFinite(c.X)&&double.IsFinite(c.Y)&&double.IsFinite(c.Width)&&double.IsFinite(c.Height)&&c.Width>=20&&c.Height>=20,"Invalid card size or position.");
                 seen.Clear(); seen.Add(c.Id);
@@ -89,6 +116,7 @@ public static class WorkspaceOps
             }
             bool EndpointExists(Endpoint e) => items.TryGetValue(e.CardId,out var c) && (!e.PinId.HasValue||c.Pins.Any(p=>p.Id==e.PinId));
             Require(b.Threads.All(t=>t.Id!=Guid.Empty && objectIds.Add(t.Id) && EndpointExists(t.From)&&EndpointExists(t.To)),"Invalid string identity or endpoint.");
+            Require(b.Threads.All(t=>t.GroupId==null || items.TryGetValue(t.GroupId.Value,out var owner) && owner.Kind==CardKind.Group),"Invalid string group.");
             Require(b.Paths.All(path=>path.Cards.All(id=>items.TryGetValue(id,out var c)&&c.Kind==CardKind.Slide)),"A path contains a missing slide.");
         }
     }
@@ -115,7 +143,12 @@ public sealed class CardClipboard
             b.Cards.Add(c);
         }
         Endpoint Map(Endpoint e) => new(items[e.CardId],e.PinId is Guid p?pins[p]:null);
-        foreach(var t in copy.Threads) { t.Id=Guid.NewGuid(); t.From=Map(t.From);t.To=Map(t.To);b.Threads.Add(t); }
+        foreach(var t in copy.Threads)
+        {
+            t.Id=Guid.NewGuid(); t.From=Map(t.From);t.To=Map(t.To);
+            t.GroupId=t.GroupId is Guid parent && items.TryGetValue(parent,out var group) ? group : null;
+            b.Threads.Add(t);
+        }
         return items;
     }
 }

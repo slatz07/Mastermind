@@ -26,12 +26,13 @@ public partial class MainWindow:Window
         Surface.Attach(vm);Map.Attach(Surface);
         Surface.SelectionChanged+=ShowInspector;Surface.CameraChanged+=()=>ZoomLabel.Text=$"{vm.Board.Camera.Zoom:P0}".Replace(" ","");
         Surface.Activated+=OpenCard;Surface.MenuRequested+=CanvasContext;Surface.Hint+=Notice;
+        Surface.ToolChanged+=UpdateTools;
         vm.SceneChanged+=UpdateChrome;vm.SaveError+=Report;
         noticeTimer.Tick+=(_,_)=>{noticeTimer.Stop();NoticeBox.Visibility=Visibility.Collapsed;};
         watcher.Tick+=(_,_)=>CheckSources();watcher.Start();
         StartUpdateChecks();
-        ContentRendered+=(_,_)=>{if(!vm.Board.Camera.Initialized)Surface.Fit();if(vm.Board.Cards.FirstOrDefault(c=>c.Kind==CardKind.Slide) is Card c)Surface.Select([c.Id]);Surface.Focus();};
-        UpdateChrome();SetTool(BoardTool.Select);
+        ContentRendered+=(_,_)=>{if(!vm.Board.Camera.Initialized)Surface.Fit();Surface.Focus();};
+        UpdateChrome();SetTool(BoardTool.Hand);
     }
     internal void Notice(string msg){NoticeText.Text=msg;NoticeBox.Visibility=Visibility.Visible;noticeTimer.Stop();noticeTimer.Start();}
     internal void Report(Exception ex)
@@ -59,10 +60,13 @@ public partial class MainWindow:Window
     }
     private void UpdateChrome()
     {
+        Theme.Apply(vm.State.Settings.Theme);
+        if(Surface.Tool!=BoardTool.Hand)Surface.SetTool(BoardTool.Hand);
+        UpdateTools();ShowGroups();
         if(Recent.FirstOrDefault()!=vm.State.ActiveBoard){Recent.Remove(vm.State.ActiveBoard);Recent.Insert(0,vm.State.ActiveBoard);}
         Recent.RemoveAll(id=>vm.State.Nodes.All(n=>n.Id!=id || n.Board==null));if(Recent.Count>32)Recent.RemoveRange(32,Recent.Count-32);
         RefreshTree();ShowTags();RefreshOutline();ShowInspector();UndoButton.IsEnabled=vm.History.CanUndo;RedoButton.IsEnabled=vm.History.CanRedo;
-        ZoomLabel.Text=$"{vm.Board.Camera.Zoom*100:0}%";Title=vm.BoardName+" — Mastermind";Theme.Apply(vm.State.Settings.Theme);
+        ZoomLabel.Text=$"{vm.Board.Camera.Zoom*100:0}%";Title=vm.BoardName+" — Mastermind";
     }
     internal void Navigate(Guid id,bool remember=true)
     {
@@ -87,12 +91,20 @@ public partial class MainWindow:Window
                 case "map":showMap=!showMap;MapFrame.Visibility=showMap&&OutlinePanel.Visibility!=Visibility.Visible?Visibility.Visible:Visibility.Collapsed;break;
                 case "outline":ToggleOutline();break;case "back":Travel(back,forward);break;case "forward":Travel(forward,back);break;
                 case "parent":var p=WorkspaceOps.Ancestors(vm.State,vm.State.Active).Skip(1).FirstOrDefault(n=>n.Board!=null);if(p!=null)Navigate(p.Id);break;
-                case "workspace":Menu(anchor,[("New project","newproject"),("Recent projects","recentprojects"),("Refresh source…","refresh"),("Back up workspace…","backup"),("Restore backup…","restore"),("Settings…","settings")]);break;
+                case "workspace":Menu(anchor,[("New project","newproject"),("Recent projects","recentprojects"),("Attach image or file…","attachment"),("Refresh source…","refresh"),("Back up workspace…","backup"),("Restore backup…","restore"),("Settings…","settings")]);break;
                 case "recentprojects":RecentProjects();break;
                 case "newnode":Menu(anchor,[("Project","newproject"),("Folder","newfolder"),("Board","newboard")]);break;
                 case "newproject":case "newfolder":case "newboard":NewNode(id);break;
                 case "rename":RenameNode();break;case "dupnode":vm.Edit("Duplicate branch",s=>WorkspaceOps.DuplicateBranch(s,CurrentNode));break;case "delnode":DeleteNode();break;
-                case "add":Menu(anchor,[("Text card","text"),("Sticky note","sticky"),("Image or file…","attachment"),("Web link…","link"),("Board portal…","portal")]);break;
+                case "elements":Menu(anchor,[("Text Card","text"),("Number Bubble","bubble"),("Sticky Note","sticky"),("Web Link","link"),("Board Portal","portal"),("Pin","pin")]);break;
+                case "bubble":SetTool(BoardTool.NumberBubble);break;
+                case "resetbubble":vm.Edit("Reset numbering",w=>w.Board.NextBubble=1);Notice("The next bubble will be 1.");break;
+                case "connection":ShowConnections(anchor);break;
+                case "properties":if(Surface.Primary is Card obj)EditProperties(obj);break;
+                case "edittext":if(Surface.Primary is Card text)RichEditor.Edit(this,vm,text);break;
+                case "ties":if(Surface.Primary is Card owner)EditTies(owner);break;
+                case "isogroup":if(Surface.Primary is Card focus)Surface.IsolateGroup(focus);break;
+                case "slice":if(Surface.Primary is Card page)Slice(page);break;
                 case "sticky":case "text":case "link":case "portal":AddCard(id);break;
                 case "group":GroupSelection();break;case "arrange":Menu(anchor,[("Uniform grid","layoutGrid"),("Horizontal timeline","layoutHorizontal"),("Vertical timeline","layoutVertical"),("Stacked deck","layoutDeck")]);break;
                 case "copy":Copy();break;case "cut":Copy();DeleteSelection();break;case "paste":Paste(clipboard);break;case "duplicate":Paste(CardClipboard.Capture(vm.Board,Surface.Selected));break;
@@ -102,7 +114,13 @@ public partial class MainWindow:Window
                 case "inspect":if(Surface.Primary is Card inspect)OpenCard(inspect);break;
                 case "search":SearchWorkspace();break;case "settings":await Settings();break;
                 case "installupdate":await InstallAvailableUpdate();break;
-                case "attachment":await AddAttachments();break;case "import":await Import();break;case "refresh":await RefreshSource();break;
+                case "attachment":await AddAttachments();break;
+                case "import":Menu(anchor,[("Import Slides","slides"),("Import PDF or DOCX","document"),("Import TXT","txt")]);break;
+                case "slides":await Import();break;
+                case "document":case "txt":await ImportDocument(id=="txt");break;
+                case "export":Menu(anchor,[("Mastermind board (.mindboard)","mindboard"),("PDF (.pdf)","pdf"),("Word (.docx)","docx")]);break;
+                case "mindboard":case "pdf":case "docx":await ExportBoard(id);break;
+                case "refresh":await RefreshSource();break;
                 case "paths":ShowPaths();break;case "backup":await Backup();break;case "restore":await Restore();break;
                 default:if(id.StartsWith("layout")&&Enum.TryParse<LayoutKind>(id[6..],out var layout))Arrange(layout);break;
             }
@@ -112,10 +130,49 @@ public partial class MainWindow:Window
     private void SetTool(BoardTool t)
     {
         Surface.SetTool(t);
-        foreach(var b in Toolbar.Children.OfType<Button>().Where(b=>b.Tag is "select" or "hand" or "string" or "pin"))
-        {var on=string.Equals((string)b.Tag,t.ToString(),StringComparison.OrdinalIgnoreCase);b.Background=on?Theme.Get("Wash"):Brushes.Transparent;b.Foreground=on?Theme.Get("Accent"):Theme.Get("Ink");}
         if(t==BoardTool.String)Notice("Click a card or a pin, then click its destination.");if(t==BoardTool.Pin)Notice("Click a position on a card to add a pushpin.");
+        if(t==BoardTool.NumberBubble)Notice($"Click the board to place bubble {vm.Board.NextBubble}.");
+        if(t==BoardTool.Connection)Notice("Click the start and end of your connection.");
+        if(OutlinePanel.IsVisible)ToggleOutline();
         Surface.Focus();
+    }
+    private void UpdateTools()
+    {
+        var active=Surface.Tool is BoardTool.Pin or BoardTool.NumberBubble?"elements":Surface.Tool.ToString().ToLowerInvariant();
+        foreach(var button in Toolbar.Children.OfType<Button>())
+        {
+            bool on=Equals(button.Tag,active);
+            button.Background=on?Theme.Get("Wash"):Brushes.Transparent;
+            button.Foreground=Theme.Get(on?"Accent":"Ink");
+            button.FontWeight=on?FontWeights.SemiBold:FontWeights.Normal;
+        }
+    }
+    private void ShowConnections(FrameworkElement? anchor)
+    {
+        var menu=new ContextMenu{PlacementTarget=anchor??Surface,Placement=System.Windows.Controls.Primitives.PlacementMode.Bottom};
+        void Choose(StringShape shape,ConnectionOrientation orientation=ConnectionOrientation.Horizontal)
+        {
+            menu.IsOpen=false;
+            Surface.ConnectionShape=shape;Surface.Orientation=orientation;
+            SetTool(BoardTool.Connection);
+        }
+        foreach(var (label,shape) in new[]{("Curve",StringShape.Curve),("Bracket",StringShape.Bracket),("Brace / Curly Bracket",StringShape.Brace)})
+        {
+            var item=new MenuItem{Header=label,ToolTip="Click for horizontal or choose an orientation"};
+            foreach(var orientation in Enum.GetValues<ConnectionOrientation>())
+            {
+                var sub=new MenuItem{Header=orientation.ToString()};
+                sub.Click+=(_,_)=>Choose(shape,orientation);item.Items.Add(sub);
+            }
+            item.PreviewMouseLeftButtonUp+=(_,e)=>{
+                var p=e.GetPosition(item);
+                if(p.X>=0 && p.X<item.ActualWidth-24 && p.Y>=0 && p.Y<=item.ActualHeight){e.Handled=true;Choose(shape);}
+            };
+            item.PreviewKeyDown+=(_,e)=>{if(item.IsKeyboardFocused && e.Key==Key.Enter){e.Handled=true;Choose(shape);}};
+            menu.Items.Add(item);
+        }
+        var arrow=new MenuItem{Header="Arrow"};arrow.Click+=(_,_)=>Choose(StringShape.Straight);menu.Items.Add(arrow);
+        menu.IsOpen=true;
     }
     private void Menu(FrameworkElement? anchor,IEnumerable<(string Label,string Action)> entries)
     {
@@ -126,15 +183,29 @@ public partial class MainWindow:Window
     private void CanvasContext(Vec point)
     {
         if(Surface.SelectedThread!=null||Surface.SelectedPin!=null){Menu(null,[("Delete selected pin or string","delete"),("Fit board","fit")]);return;}
-        if(Surface.Selected.Count==0){Menu(null,[("Add sticky note","sticky"),("Add text card","text"),("Paste","paste"),("Fit board","fit")]);return;}
-        var actions=new List<(string,string)>{("Open","inspect"),("Fit selection","fitsel"),("Duplicate","duplicate"),("Bring to front","front"),("Send to back","behind"),("Group selection","group"),("Isolate connections","iso1")};
-        if(Surface.Primary?.Kind==CardKind.Group)actions.Add(("Collapse / expand","collapse"));actions.Add(("Delete…","delete"));Menu(null,actions);
+        if(Surface.Selected.Count==0){Menu(null,[("Add sticky note","sticky"),("Add text card","text"),("Attach image or file…","attachment"),("Paste","paste"),("Fit board","fit")]);return;}
+        var card=Surface.Primary!;
+        if(card.Kind==CardKind.Group && Surface.Selected.Count==1)
+        {
+            Menu(null,[("Edit Properties","properties"),("Fit Selection","fitsel"),("Duplicate","duplicate"),("Bring to Front","front"),("Send to Back","behind"),
+                Surface.IsolatedGroup==card.Id?("Exit Isolation","uniso"):("Isolate Group","isogroup"),(card.Collapsed?"Expand Group":"Collapse Group","collapse"),("Edit Ties","ties")]);return;
+        }
+        var actions=new List<(string,string)>{("Fit Selection","fitsel"),("Duplicate","duplicate"),("Bring to Front","front"),("Send to Back","behind"),("Group selection","group"),("Isolate connections","iso1"),("Delete…","delete")};
+        if(card.Page!=null)actions.Insert(0,("Slice…","slice"));
+        actions.Insert(0,card.Kind switch{CardKind.Sticky or CardKind.Text=>("Edit","edittext"),CardKind.NumberBubble=>("Reset","resetbubble"),
+            CardKind.Slide=>("View Slide","inspect"),CardKind.File or CardKind.Pdf or CardKind.Image=>("Open File","inspect"),_=>("Open","inspect")});
+        Menu(null,actions);
     }
     private async void WindowKeys(object sender,KeyEventArgs e)
     {
         if(busy)return;var ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);var alt=Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         var key=e.Key==Key.System?e.SystemKey:e.Key;
-        if(key==Key.Escape){Surface.CancelGesture();Surface.Isolate(0);SetTool(BoardTool.Select);e.Handled=true;return;}
+        if(TitleEditor.IsKeyboardFocusWithin)
+        {
+            if(key is Key.Enter or Key.Escape){e.Handled=true;EndRename(key==Key.Enter);Surface.Focus();}
+            return;
+        }
+        if(key==Key.Escape){Surface.CancelGesture();Surface.Isolate(0);SetTool(BoardTool.Hand);e.Handled=true;return;}
         if(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or ComboBox)return;
         if(key==Key.F6)
         {
@@ -146,7 +217,7 @@ public partial class MainWindow:Window
         {Surface.SelectAdjacent(key==Key.PageDown?1:-1);e.Handled=true;return;}
         if(OutlineTree.IsKeyboardFocusWithin && key==Key.F2){RenameOutlineItem();e.Handled=true;return;}
         if(OutlineTree.IsKeyboardFocusWithin && key==Key.Enter){OpenOutlineItem();e.Handled=true;return;}
-        string? id=ctrl?key switch{Key.Z=>"undo",Key.Y=>"redo",Key.C=>"copy",Key.X=>"cut",Key.V=>"paste",Key.D=>"duplicate",Key.F=>"search",Key.O=>"import",Key.G=>"group",Key.S=>"save",_=>null}
+        string? id=ctrl?key switch{Key.Z=>"undo",Key.Y=>"redo",Key.C=>"copy",Key.X=>"cut",Key.V=>"paste",Key.D=>"duplicate",Key.F=>"search",Key.O=>"slides",Key.G=>"group",Key.S=>"save",_=>null}
             :alt?key switch{Key.Left=>"back",Key.Right=>"forward",Key.Up=>"parent",_=>null}:key switch{Key.Delete=>"delete",Key.V=>"select",Key.H=>"hand",Key.C=>"string",Key.P=>"pin",Key.N=>"sticky",Key.F=>"fit",Key.OemPlus or Key.Add=>"plus",Key.OemMinus or Key.Subtract=>"minus",Key.Enter=>"inspect",_=>null};
         if(ctrl&&key==Key.A){Surface.Select(vm.Board.Cards.Where(Surface.IsCardVisible).Select(c=>c.Id));e.Handled=true;return;}
         if(id=="save"){e.Handled=true;try{await vm.FlushAsync();}catch(Exception ex){Report(ex);}return;}

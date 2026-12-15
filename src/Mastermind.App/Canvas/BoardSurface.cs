@@ -2,10 +2,11 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Mastermind.App;
 
-public enum BoardTool { Select, Hand, String, Pin }
+public enum BoardTool { Hand, Select, String, Connection, Pin, NumberBubble }
 public sealed partial class BoardSurface : FrameworkElement
 {
     public WorkspaceViewModel Vm {get;private set;}=null!;
@@ -25,7 +26,12 @@ public sealed partial class BoardSurface : FrameworkElement
     public HashSet<string> Filter {get;}=new(StringComparer.OrdinalIgnoreCase);
     private HashSet<Guid>? filtered;
     private HashSet<Guid>? isolated;
-    public bool IsIsolated=>isolated!=null;
+    private HashSet<Guid>? groupMembers;
+    public Guid? IsolatedGroup {get;private set;}
+    public bool IsIsolated=>isolated!=null || IsolatedGroup!=null;
+    public StringShape ConnectionShape {get;set;}=StringShape.Curve;
+    public ConnectionOrientation Orientation {get;set;}
+    public event Action? ToolChanged;
     public BoardTool Tool{get;private set;}
     public event Action? SelectionChanged,CameraChanged,SceneChanged;
     public event Action<Card>? Activated;
@@ -43,8 +49,11 @@ public sealed partial class BoardSurface : FrameworkElement
     }
     public void Rebuild()
     {
-        if(lastBoard!=Vm.State.ActiveBoard){Selected.Clear();SelectedThread=null;SelectedPin=null;isolated=null;pending=null;Filter.Clear();lastBoard=Vm.State.ActiveBoard;}
+        StopFit();
+        if(lastBoard!=Vm.State.ActiveBoard){Selected.Clear();SelectedThread=null;SelectedPin=null;isolated=null;IsolatedGroup=null;pending=null;Filter.Clear();lastBoard=Vm.State.ActiveBoard;}
         graph=new(B);cards=new();threads=new();depth.Clear();order.Clear();portalPreviews.Clear();images.RetryMissing();
+        if(IsolatedGroup is Guid group && !graph.Items.ContainsKey(group))IsolatedGroup=null;
+        groupMembers=IsolatedGroup is Guid root?graph.WithMembers([root]):null;
         for(int i=0;i<B.Cards.Count;i++)order[B.Cards[i].Id]=i;
         if(pending is Endpoint p && (!graph.Items.TryGetValue(p.CardId,out var owner) ||
             (p.PinId.HasValue && owner.Pins.All(pin=>pin.Id!=p.PinId))))pending=null;
@@ -56,19 +65,19 @@ public sealed partial class BoardSurface : FrameworkElement
                 for(Card? at=item;at!=null && filtered.Add(at.Id);at=at.GroupId is Guid g?graph.Items[g]:null){}
         }
         Selected.IntersectWith(B.Cards.Where(IsCardVisible).Select(c=>c.Id));
-        SelectedThread=B.Threads.FirstOrDefault(t=>t.Id==SelectedThread?.Id);
+        SelectedThread=B.Threads.FirstOrDefault(t=>t.Id==SelectedThread?.Id && IsLinkVisible(t) && graph.TryLine(t,out _,out _));
         SelectedPin=Primary?.Pins.FirstOrDefault(p=>p.Id==SelectedPin?.Id);
         foreach(var item in B.Cards.Where(IsCardVisible))
         {
             cards.Add(item,item.Bounds.Pad(9));
             var parent=item.GroupId;var level=0;while(parent.HasValue){level++;parent=graph.Items[parent.Value].GroupId;}depth[item.Id]=level;
         }
-        foreach(var t in B.Threads)if((filtered==null || filtered.Contains(t.From.CardId) && filtered.Contains(t.To.CardId)) && graph.TryLine(t,out var a,out var b))threads.Add(t,LinkBounds(t,a,b));
+        foreach(var t in B.Threads)if(IsLinkVisible(t) && graph.TryLine(t,out var a,out var b))threads.Add(t,LinkBounds(t,a,b));
         InvalidateVisual();SceneChanged?.Invoke();SelectionChanged?.Invoke();CameraChanged?.Invoke();
     }
     public void SetTool(BoardTool tool)
     {
-        CancelGesture();Tool=tool;pending=null;Cursor=tool switch{BoardTool.Hand=>Cursors.Hand,BoardTool.String or BoardTool.Pin=>Cursors.Cross,_=>Cursors.Arrow};InvalidateVisual();
+        CancelGesture();Tool=tool;pending=null;Cursor=tool switch{BoardTool.Hand=>Cursors.Hand,BoardTool.Select=>Cursors.Arrow,_=>Cursors.Cross};ToolChanged?.Invoke();InvalidateVisual();
     }
     public void Select(IEnumerable<Guid> ids)
     {
@@ -85,16 +94,32 @@ public sealed partial class BoardSurface : FrameworkElement
     }
     public void FocusCard(Card c)
     {
-        if(filtered!=null && !filtered.Contains(c.Id))Filter.Clear();
-        for(var p=c.GroupId;p.HasValue;p=graph.Items[p.Value].GroupId)graph.Items[p.Value].Collapsed=false;
-        Rebuild();Select([c.Id]);Fit(true);
+        if(groupMembers!=null && !groupMembers.Contains(c.Id))IsolatedGroup=null;
+        isolated=null;Filter.Clear();
+        var parents=graph.Parents(c).Where(g=>g.Collapsed).ToArray();
+        if(parents.Length>0)Vm.Edit("Reveal group",_=>{foreach(var parent in parents)parent.Collapsed=false;});
+        else Rebuild();
+        Select([c.Id]);
+        if(c.Kind==CardKind.Group)FitGroup(c);else Fit(true);
     }
     public void Isolate(int depth)
     {
-        isolated=depth==0?null:graph.Connected(Selected,depth);InvalidateVisual();SelectionChanged?.Invoke();
+        isolated=depth==0?null:graph.Connected(Selected,depth);IsolatedGroup=null;Rebuild();
+    }
+    public void IsolateGroup(Card group)
+    {
+        isolated=null;Filter.Clear();IsolatedGroup=group.Id;
+        if(group.Collapsed)Vm.Edit("Expand group",_=>group.Collapsed=false);
+        FocusCard(group);
+    }
+    public void RevealImports(IEnumerable<Card> cards)
+    {
+        Filter.Clear();Isolate(0);Select(cards.Select(c=>c.Id));SetTool(BoardTool.Hand);Fit(true);
     }
     public void RefreshStyle()=>Rebuild();
-    public bool IsCardVisible(Card card)=>graph.IsVisible(card) && (filtered==null || filtered.Contains(card.Id));
+    public bool IsCardVisible(Card card)=>graph.IsVisible(card) && (filtered==null || filtered.Contains(card.Id)) && (groupMembers==null || groupMembers.Contains(card.Id));
+    private bool IsLinkVisible(ThreadLink t)=>(filtered==null || filtered.Contains(t.From.CardId) && filtered.Contains(t.To.CardId))
+        && (groupMembers==null || graph.Owner(t) is Guid owner && groupMembers.Contains(owner));
     public Box Viewport=>Vm==null?default:new(Cam.X,Cam.Y,ActualWidth/Cam.Zoom,ActualHeight/Cam.Zoom);
     public Box? ContentBounds=>Vm==null?null:Bounds(B.Cards.Where(IsCardVisible));
     private static Box? Bounds(IEnumerable<Card> items)
@@ -111,25 +136,93 @@ public sealed partial class BoardSurface : FrameworkElement
     public void Center(Vec center){Cam.X=center.X-ActualWidth/(2*Cam.Zoom);Cam.Y=center.Y-ActualHeight/(2*Cam.Zoom);CameraUpdated();}
     public void Pan(double x,double y){Cam.X+=x/Cam.Zoom;Cam.Y+=y/Cam.Zoom;CameraUpdated();}
     private void ZoomAt(Vec screen,double factor){Cam.ZoomAt(screen,factor);CameraUpdated();}
-    private void CameraUpdated(){Cam.Initialized=true;Vm.Dirty();InvalidateVisual();CameraChanged?.Invoke();}
-    private bool Dim(Card c)=>(isolated!=null&&!isolated.Contains(c.Id))||(Filter.Count>0&&!Filter.Any(t=>WorkspaceOps.MatchesTag(c,t)));
+    private DispatcherTimer? fitTimer;
+    private void StopFit(){fitTimer?.Stop();fitTimer=null;}
+    private void FitGroup(Card group)
+    {
+        StopFit();
+        var members=graph.WithMembers([group.Id]);
+        var area=Bounds(B.Cards.Where(c=>members.Contains(c.Id)&&IsCardVisible(c)))??group.Bounds;
+        var dest=new Camera();dest.Fit(area.Pad(32),ActualWidth,ActualHeight);
+        var start=Viewport.Center;var zoom=Cam.Zoom;
+        var clock=System.Diagnostics.Stopwatch.StartNew();
+        fitTimer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(16)};
+        fitTimer.Tick+=(_,_)=>{
+            var time=Math.Min(1,clock.Elapsed.TotalMilliseconds/280);
+            var ease=1-Math.Pow(1-time,3);
+            var center=start+(area.Center-start)*ease;
+            Cam.Zoom=zoom*Math.Pow(dest.Zoom/zoom,ease);
+            Cam.X=center.X-ActualWidth/(2*Cam.Zoom);Cam.Y=center.Y-ActualHeight/(2*Cam.Zoom);
+            if(time==1)CameraUpdated();else {InvalidateVisual();CameraChanged?.Invoke();}
+        };
+        fitTimer.Start();
+    }
+    private void CameraUpdated(){StopFit();Cam.Initialized=true;Vm.Dirty();InvalidateVisual();CameraChanged?.Invoke();}
+    private bool exporting;
+    private bool Dim(Card c)=>!exporting && ((isolated!=null&&!isolated.Contains(c.Id))||(Filter.Count>0&&!Filter.Any(t=>WorkspaceOps.MatchesTag(c,t))));
     private static Point Pt(Vec v)=>new(v.X,v.Y);
     private static Rect RectOf(Box b)=>new(b.X,b.Y,b.W,b.H);
     private static Pen PenOf(Brush b,double n){var p=new Pen(b,n){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};return p;}
-    private static Box LinkBounds(ThreadLink t,Vec a,Vec b)=>Box.From(a,b).Pad(Math.Max(60,Math.Abs(t.Sag)+32));
+    private static Box LinkBounds(ThreadLink t,Vec a,Vec b)=>Box.From(a,b).Pad(Math.Max(120,Math.Abs(t.Sag)+32));
     private static (Vec C1,Vec C2) Handles(ThreadLink t,Vec a,Vec b)
     {
         var delta=b-a;
         return t.Shape switch {
             StringShape.Straight=>(a+delta*(1d/3),a+delta*(2d/3)),
-            StringShape.Curve=>(a+new Vec(delta.X*Math.Clamp(t.Bend,.05,.95),0),b-new Vec(delta.X*Math.Clamp(t.Bend,.05,.95),0)),
+            StringShape.Curve when t.Orientation==ConnectionOrientation.Vertical
+                =>(a+new Vec(0,delta.Y*t.Bend),b-new Vec(0,delta.Y*t.Bend)),
+            StringShape.Curve=>(a+new Vec(delta.X*t.Bend,0),b-new Vec(delta.X*t.Bend,0)),
             _=>(a+delta*.30+new Vec(0,t.Sag), b-delta*.30+new Vec(0,t.Sag))
         };
     }
-    private static StreamGeometry Curve(ThreadLink t,Vec a,Vec b)
+    internal static StreamGeometry Curve(ThreadLink t,Vec a,Vec b)
     {
-        var (c1,c2)=Handles(t,a,b);var line=new StreamGeometry();
-        using(var ctx=line.Open()){ctx.BeginFigure(Pt(a),false,false);ctx.BezierTo(Pt(c1),Pt(c2),Pt(b),true,false);}line.Freeze();return line;
+        var line=new StreamGeometry();
+        using(var ctx=line.Open())
+        {
+            ctx.BeginFigure(Pt(a),false,false);
+            if(t.Shape is StringShape.Bracket or StringShape.Brace || t.Shape==StringShape.Curve && t.IsConnection)
+            {
+                // Draw in local coordinates. When the two anchors line up across
+                // the spine, bend on the opposite side instead of losing the cusp.
+                var horizontal=t.Orientation==ConnectionOrientation.Horizontal;
+                var delta=b-a;
+                var aligned=horizontal?Math.Abs(delta.X)<Math.Abs(delta.Y)*.2:Math.Abs(delta.Y)<Math.Abs(delta.X)*.2;
+                if(aligned)horizontal=!horizontal;
+                var sign=aligned?-1:1;
+                Vec Local(Vec p)=>horizontal?new(p.X,sign*p.Y):new(p.Y,sign*p.X);
+                var start=Local(a);var end=Local(b);
+                var span=end.X-start.X;
+                var reach=Math.Clamp(Math.Abs(span)*.18,18,56);
+                var y=Math.Min(start.Y,end.Y)-reach;
+                Point P(double x,double v)=>horizontal?new(x,sign*v):new(sign*v,x);
+                if(t.Shape==StringShape.Curve)
+                {
+                    var arc=Math.Min(95,reach*t.Bend*3);
+                    ctx.BezierTo(P(start.X+span*.3,start.Y-arc),P(end.X-span*.3,end.Y-arc),Pt(b),true,false);
+                }
+                else if(t.Shape==StringShape.Bracket)
+                {
+                    ctx.LineTo(P(start.X,y),true,false);ctx.LineTo(P(end.X,y),true,false);ctx.LineTo(Pt(b),true,false);
+                }
+                else
+                {
+                    var mid=start.X+span*.5;var radius=Math.CopySign(Math.Min(reach,Math.Abs(span)*.18),span);
+                    ctx.QuadraticBezierTo(P(start.X,y),P(start.X+radius,y),true,false);
+                    ctx.LineTo(P(mid-radius,y),true,false);
+                    ctx.QuadraticBezierTo(P(mid,y),P(mid,y-reach*.55),true,false);
+                    ctx.QuadraticBezierTo(P(mid,y),P(mid+radius,y),true,false);
+                    ctx.LineTo(P(end.X-radius,y),true,false);
+                    ctx.QuadraticBezierTo(P(end.X,y),Pt(b),true,false);
+                }
+            }
+            else
+            {
+                var (c1,c2)=Handles(t,a,b);
+                ctx.BezierTo(Pt(c1),Pt(c2),Pt(b),true,false);
+            }
+        }
+        line.Freeze();return line;
     }
     private void Text(DrawingContext dc,string text,Vec at,double size,Brush ink,double width,double height=100,bool bold=false,string? face=null)
     {
@@ -153,15 +246,15 @@ public sealed partial class BoardSurface : FrameworkElement
             var tile=new DrawingBrush(dots){TileMode=TileMode.Tile,Stretch=Stretch.None,ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,step,step),ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,step,step)};
             dc.DrawRectangle(tile,null,paper);
         }
-        var visible=cards.Query(view).ToHashSet();foreach(var id in moving.Keys)if(graph.Items.TryGetValue(id,out var c))visible.Add(c);
-        foreach(var g in visible.Where(c=>c.Kind==CardKind.Group&&!c.Collapsed).OrderBy(c=>depth.GetValueOrDefault(c.Id)))DrawCard(dc,g);
-        var links=threads.Query(view);if(moving.Count>0)links.UnionWith(B.Threads.Where(t=>moving.ContainsKey(t.From.CardId)||moving.ContainsKey(t.To.CardId)));
+        var visible=cards.Query(view);foreach(var id in moving.Keys)if(graph.Items.TryGetValue(id,out var c)&&IsCardVisible(c))visible.Add(c);
+        foreach(var g in visible.Where(c=>c.Kind==CardKind.Group&&!c.Collapsed).OrderBy(c=>depth.GetValueOrDefault(c.Id)).ThenBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,g);
+        var links=threads.Query(view);if(moving.Count>0)links.UnionWith(B.Threads.Where(t=>IsLinkVisible(t)&&(moving.ContainsKey(t.From.CardId)||moving.ContainsKey(t.To.CardId))));
         foreach(var t in links)if(graph.TryLine(t,out var a,out var b))DrawLink(dc,t,a,b);
         foreach(var c in visible.Where(c=>c.Kind!=CardKind.Group||c.Collapsed).OrderBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,c);
         if(pending is Endpoint e && graph.Items.TryGetValue(e.CardId,out var start))
         {
             var a=start.Bounds.Center;var pin=start.Pins.FirstOrDefault(p=>p.Id==e.PinId);if(pin!=null)a=new(start.X+pin.U*start.Width,start.Y+pin.V*start.Height);
-            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),Curve(new(),a,pointer));
+            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),Curve(NewLine(),a,pointer));
         }
         if(gesture=="marquee")dc.DrawRectangle(Theme.Alpha("#AE4657",.10),PenOf(Theme.Get("Accent"),1/Cam.Zoom),RectOf(Box.From(startWorld,pointer)));
         if(guideX is double x)dc.DrawLine(PenOf(Theme.Get("Accent"),1/Cam.Zoom),new(x,view.Y),new(x,view.Bottom));
@@ -178,20 +271,23 @@ public sealed partial class BoardSurface : FrameworkElement
         var faint=Dim(graph.Items[t.From.CardId])&&Dim(graph.Items[t.To.CardId]);dc.PushOpacity(faint?.17:Math.Clamp(t.Opacity,.05,1));
         var pen=PenOf(Theme.Brush(t.Color),Math.Clamp(t.Thickness,.5,16));
         if(t.Pattern!=StringPattern.Solid)pen.DashStyle=t.Pattern==StringPattern.Dashed?DashStyles.Dash:DashStyles.Dot;
-        var line=Curve(t,a,b);if(SelectedThread?.Id==t.Id)dc.DrawGeometry(null,PenOf(Theme.Alpha(t.Color,.22),pen.Thickness+8),line);
+        var line=Curve(t,a,b);if(!exporting && SelectedThread?.Id==t.Id)dc.DrawGeometry(null,PenOf(Theme.Alpha(t.Color,.22),pen.Thickness+8),line);
         if(t.Shape==StringShape.Yarn)dc.DrawGeometry(null,PenOf(Theme.Alpha("#3C2026",.15),pen.Thickness+1.5),line);
-        dc.DrawGeometry(null,pen,line);var (c1,c2)=Handles(t,a,b);
+        dc.DrawGeometry(null,pen,line);
+        if(t.Direction==Direction.Undirected && t.Label.Length==0){dc.Pop();return;}
+        var path=PathGeometry.CreateFromGeometry(line);
+        Vec Along(double fraction){path.GetPointAtFractionLength(fraction,out var p,out _);return new(p.X,p.Y);}
         void Arrow(Vec tip,Vec prev)
         {
             var d=tip-prev;var length=Math.Sqrt(d.X*d.X+d.Y*d.Y);if(length<.01)return;
             d=d*(9/length);var n=new Vec(-d.Y,d.X)*.5;
             dc.DrawLine(pen,Pt(tip),Pt(tip-d+n));dc.DrawLine(pen,Pt(tip),Pt(tip-d-n));
         }
-        if(t.Direction!=Direction.Undirected)Arrow(b,c2);
-        if(t.Direction==Direction.Both)Arrow(a,c1);
+        if(t.Direction!=Direction.Undirected)Arrow(b,Along(.98));
+        if(t.Direction==Direction.Both)Arrow(a,Along(.02));
         if(t.Label.Length>0)
         {
-            var m=(a+c1*3+c2*3+b)*.125;double width=Math.Min(185,Math.Max(36,t.Label.Length*7+14));
+            var m=Along(.5);double width=Math.Min(185,Math.Max(36,t.Label.Length*7+14));
             dc.DrawRoundedRectangle(Theme.Get("Panel"),PenOf(Theme.Get("Line"),1),new Rect(m.X-width/2,m.Y-10,width,21),6,6);
             Text(dc,t.Label,new(m.X-width/2+6,m.Y-8),11,Theme.Get("Ink"),width-12,18);
         }
@@ -200,25 +296,35 @@ public sealed partial class BoardSurface : FrameworkElement
     private void DrawCard(DrawingContext dc,Card c)
     {
         var box=c.Bounds;var r=RectOf(box);var ink=Theme.Get("Ink");var muted=Theme.Get("Muted");var border=Theme.Get("Line");
-        bool selected=Selected.Contains(c.Id);dc.PushOpacity(Dim(c)?.19:1);
-        if(c.Kind==CardKind.Group&&!c.Collapsed)
+        bool selected=!exporting && Selected.Contains(c.Id);dc.PushOpacity(Dim(c)?.19:1);
+        if(c.Kind==CardKind.NumberBubble)
+        {
+            dc.DrawEllipse(Theme.Brush(c.Color),PenOf(Brushes.White,2),Pt(box.Center),r.Width/2,r.Height/2);
+            var label=new FormattedText(c.Title,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
+                new Typeface("Segoe UI Semibold"),r.Width/Math.Max(2.3,c.Title.Length*.85),Theme.Contrast(c.Color),VisualTreeHelper.GetDpi(this).PixelsPerDip);
+            dc.DrawText(label,new(r.Left+(r.Width-label.Width)/2,r.Top+(r.Height-label.Height)/2));
+        }
+        else if(c.Kind==CardKind.Group&&!c.Collapsed)
         {
             var outline=PenOf(Theme.Alpha(c.BorderColor,.5),1.35);outline.DashStyle=DashStyles.Dash;
             dc.DrawRoundedRectangle(Theme.Alpha(c.Color,c.Opacity),outline,r,12,12);
             dc.DrawEllipse(Theme.Brush(c.Color),null,new Point(r.Left+19,r.Top+22),4,4);
-            Text(dc,c.Title,new(r.Left+32,r.Top+11),15,ink,r.Width-52,29,true);
+            Text(dc,c.Title,new(r.Left+32,r.Top+11),c.TextSize,c.Opacity>=.3?Theme.Contrast(c.Color,c.Opacity):ink,r.Width-52,c.TextSize*1.45,true);
         }
         else
         {
-            var shadow=new Rect(r.X+1,r.Y+(hover==c.Id?5:3),r.Width,r.Height);
-            dc.DrawRoundedRectangle(Theme.Alpha("#38212B",hover==c.Id?.16:.09),null,shadow,8,8);
+            bool hot=!exporting && hover==c.Id;
+            var shadow=new Rect(r.X+1,r.Y+(hot?5:3),r.Width,r.Height);
+            dc.DrawRoundedRectangle(Theme.Alpha("#38212B",hot?.16:.09),null,shadow,8,8);
             var fill=c.Kind==CardKind.Sticky?Theme.Brush(c.Color):Theme.Get("Panel");
             dc.DrawRoundedRectangle(fill,PenOf(border,1),r,8,8);
             if(c.Kind is CardKind.Slide or CardKind.Image || (c.Kind==CardKind.Pdf && c.Thumbnail!=null))
             {
                 var preview=new Rect(r.X+1,r.Y+1,r.Width-2,Math.Max(8,r.Height-37));
                 dc.PushClip(new RectangleGeometry(preview,6,6));dc.DrawRectangle(Theme.Get("Rail"),null,preview);
-                var image=images.Get(c.Thumbnail??c.Asset);
+                var image=exporting && c.Kind==CardKind.Slide && c.Asset!=null && File.Exists(Vm.Vault.Resolve(c.Asset))
+                    ? Images.Read(Vm.Vault.Resolve(c.Asset),Math.Clamp((int)(c.Width*exportScale),64,1800))
+                    : images.Get(c.Thumbnail??c.Asset);
                 if(image!=null)
                 {
                     var scale=Math.Min(preview.Width/image.PixelWidth,preview.Height/image.PixelHeight);var w=image.PixelWidth*scale;var h=image.PixelHeight*scale;
@@ -232,9 +338,11 @@ public sealed partial class BoardSurface : FrameworkElement
             }
             else if(c.Kind==CardKind.Sticky)
             {
-                var noteInk=Theme.Brush("#3F362D");
-                Text(dc,c.Title.ToUpperInvariant(),new(r.X+15,r.Y+13),10.5,noteInk,r.Width-30,22,true);
-                Text(dc,c.Body,new(r.X+15,r.Y+42),18,noteInk,r.Width-30,r.Height-46,false,"Georgia");
+                var noteInk=c.FontColor!=null?Theme.Brush(c.FontColor):Theme.Contrast(c.Color);
+                var size=c.FontSize??10.5;
+                Text(dc,c.Title,new(r.X+15,r.Y+12),size,noteInk,r.Width-30,size*1.45,true);
+                var top=Math.Max(42,20+size*1.45);
+                Text(dc,c.Body,new(r.X+15,r.Y+top),c.TextSize,noteInk,r.Width-30,r.Height-top-4,false,"Georgia");
             }
             else
             {
@@ -255,8 +363,10 @@ public sealed partial class BoardSurface : FrameworkElement
                         frame.Inflate(-5,-5);dc.DrawRectangle(preview,null,frame);
                     }
                 }
-                Text(dc,c.Title,new(r.X+16,r.Y+32),17,ink,r.Width-28-previewWidth,29,true);
-                Text(dc,c.Body.Length>0?c.Body:c.FileName??c.Link??"",new(r.X+16,r.Y+64),13,muted,r.Width-30,r.Height-72);
+                var size=c.FontSize??17;var top=40+size*1.45;
+                if(c.FontColor!=null)ink=muted=Theme.Brush(c.FontColor);
+                Text(dc,c.Title,new(r.X+16,r.Y+32),size,ink,r.Width-28-previewWidth,size*1.45,true);
+                Text(dc,c.Body.Length>0?c.Body:c.FileName??c.Link??"",new(r.X+16,r.Y+top),c.TextSize,muted,r.Width-30,r.Height-top-8);
             }
         }
         if(selected)
@@ -268,7 +378,7 @@ public sealed partial class BoardSurface : FrameworkElement
         {
             var pos=new Point(c.X+c.Width*p.U,c.Y+c.Height*p.V);
             dc.DrawEllipse(Theme.Alpha("#51222A",.17),null,new(pos.X+1.4,pos.Y+2),5.6,5.6);
-            dc.DrawEllipse(Theme.Brush(p.Color),PenOf(SelectedPin?.Id==p.Id?Theme.Get("Ink"):Brushes.White,1.35),pos,5.3,5.3);
+            dc.DrawEllipse(Theme.Brush(p.Color),PenOf(!exporting && SelectedPin?.Id==p.Id?Theme.Get("Ink"):Brushes.White,1.35),pos,5.3,5.3);
             dc.DrawEllipse(Theme.Alpha("#FFFFFF",.55),null,new(pos.X-1.45,pos.Y-1.55),1.5,1.5);
         }
         dc.Pop();

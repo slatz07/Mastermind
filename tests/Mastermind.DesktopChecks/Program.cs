@@ -11,7 +11,7 @@ using Mastermind.PowerPoint;
 using Mastermind.Storage;
 
 namespace Mastermind.DesktopChecks;
-internal static class Program
+internal static partial class Program
 {
     [STAThread] private static int Main(string[] args)
     {
@@ -64,14 +64,21 @@ internal static class Program
             editTimer.Tick+=(_,_)=>{var d=Application.Current.Windows.OfType<Window>().LastOrDefault(w=>w!=win&&w.IsVisible);if(d==null)return;editTimer.Stop();try{apply(d);}catch(Exception e){failure=e;d.Close();}};
             editTimer.Start();open();editTimer.Stop();await Dispatcher.Yield();if(failure!=null)throw failure;
         }
-        await Dialog(()=>Act("sticky"),d=>{
+        Test(surface.Tool==BoardTool.Hand,"Hand is active when the application opens");
+        Test(((WrapPanel)win.FindName("Toolbar")).Children.OfType<Button>().Select(b=>b.Tag.ToString()).SequenceEqual(["hand","select","string","connection","elements","group","arrange"]),"Board tools in requested order");
+        Act("elements");
+        var elements=PresentationSource.CurrentSources.OfType<PresentationSource>().SelectMany(p=>Children<ContextMenu>(p.RootVisual)).First();
+        var entries=elements.Items.OfType<MenuItem>().ToArray();
+        Test(entries.Select(m=>m.Header.ToString()).SequenceEqual(["Text Card","Number Bubble","Sticky Note","Web Link","Board Portal","Pin"]),"Elements menu order");
+        elements.IsOpen=false;
+        await Dialog(()=>entries[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,entries[2])),d=>{
             var boxes=Children<TextBox>(d).ToArray();boxes[0].Text="Smoke-test note";boxes[1].Text="Created through the editor.";
             Click(Children<Button>(d).First(b=>b.IsDefault));
         });
         Test(vm.Board.Cards.Count==originalCount+1&&surface.Primary?.Title=="Smoke-test note","Add-note dialog commits a real card");
         Act("undo");Test(vm.Board.Cards.Count==originalCount,"Undo toolbar removes new note");Act("redo");Test(vm.Board.Cards.Count==originalCount+1,"Redo toolbar restores new note");
         var slide=vm.Board.Cards.First(c=>c.Kind==CardKind.Slide);surface.Select([slide.Id]);win.UpdateLayout();
-        await Dialog(()=>Click(Children<Button>(win).First(b=>b.Content is string content&&content.StartsWith("Inspect slide"))),d=>{
+        await Dialog(()=>Click(Children<Button>(win).First(b=>b.Content is string content&&content.StartsWith("View Slide"))),d=>{
             var boxes=Children<TextBox>(d).ToArray();boxes[1].Text="Checked in full slide inspection.";Click(Children<Button>(d).First(b=>Equals(b.Content,"Save changes")));d.Close();
         });
         Test(slide.Body=="Checked in full slide inspection.","Full slide inspector saves workspace annotations");
@@ -84,6 +91,7 @@ internal static class Program
         using(var deck=new PresentationPackage(deckfile))Test(deck.Slides[0].Title=="Retrieval cues","Saved path exports in reversed order");
         await vm.FlushAsync();Test(new WorkspaceStore(root).Load()!.Board.Cards.Any(c=>c.Title=="Smoke-test note"),"Autosave persists UI edits to SQLite");
         await VerifyPdfImport(vm, root);
+        await VerifyBoardFeatures(win,vm,surface,root,Dialog);
         var large=Workspace.Empty("Performance check");for(int i=0;i<1200;i++){var c=new Card{Title="Card "+i,Kind=CardKind.Text,X=(i%40)*320,Y=(i/40)*220};large.Board.Cards.Add(c);if(i>0)large.Board.Threads.Add(new(){From=new(large.Board.Cards[i-1].Id),To=new(c.Id)});}
         vm.Replace(large);vm.Board.Camera.Zoom=1;surface.Center(new(1000,600));win.UpdateLayout();
         var measure=Stopwatch.StartNew();for(int i=0;i<12;i++){surface.Pan(18,8);win.UpdateLayout();bitmap.Render(surface);}measure.Stop();

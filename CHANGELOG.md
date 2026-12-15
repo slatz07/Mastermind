@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 · December 15, 2026
+
+- Added document pages, Word comments, horizontal slicing with undo, and native, PDF and Word board exports.
+- Made Hand the default, added oriented connections and numbered bubbles, and consolidated card tools under Elements.
+- Added group navigation, isolation, tie management, color wheels, font controls and inline board renaming.
+- Added Blackboard and Corporate, updated Midnight contrast, and made new slide batches easier to find and move.
+
 ## 0.1.0 · November 24, 2026
 
 - Added a Windows x64 board editor with an infinite canvas, magnetic groups, graph connections, hierarchical tags, portals, outline and minimap.

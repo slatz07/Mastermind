@@ -13,7 +13,13 @@ Mastermind is a local-first Windows x64 application. The UI uses WPF on .NET 10.
 
 ## Board and graph
 
-A board stores its cards, strings, saved paths and camera. Projects, folders and boards form a parent-linked hierarchy. Portals point to board GUIDs. Each string endpoint has a card GUID and an optional pin GUID. Pins store normalized coordinates. A group member stores its parent group's GUID. Collapsing a group resolves the visual endpoint at drawing time and preserves the underlying relationship.
+A board stores its cards, strings, saved paths, next bubble number and camera. Projects, folders and boards form a parent-linked hierarchy. Portals point to board GUIDs. Each string endpoint has a card GUID and an optional pin GUID. Pins store normalized coordinates. A group member stores its parent group's GUID. Strings follow the nearest common group of their endpoints unless Edit Ties assigns or detaches them explicitly. Collapsing a group resolves external endpoints at drawing time and preserves the underlying relationships.
+
+## Document slides and board exports
+
+Document slides have a page record with a managed source file and page comments, separate from PowerPoint source identity. A dedicated STA worker renders PDFs with PDFium, paginates plain text with WPF, and uses desktop Word to export final pages from a temporary read-only copy. Word comment ranges are mapped to physical page numbers. A slice replaces one card with ordered crops in a single history edit. The first crop keeps the original identifier, pin endpoints follow the relevant crop, and paths expand each occurrence in order.
+
+Native board export constructs a validated workspace limited to the selected board and optionally its portal destinations. PDF and DOCX use an offscreen rendering of the complete layout with the current theme and collapse state. The PDF embeds a JPEG image. The Word file is an Open XML package with an inline PNG and a board title.
 
 The renderer indexes card and connection bounds in spatial bins. A viewport query drives drawing. A 96-entry thumbnail cache bounds image memory, while full previews are opened in the inspector. The minimap caches a simplified drawing. Portals use the same drawing routine for destination previews. Native WPF drawing was chosen to integrate input, DPI and accessibility controls with one rendering stack.
 

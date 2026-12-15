@@ -15,6 +15,7 @@ internal sealed class PathWindow:Window
     private sealed record Step(Guid Id,string Label);
     public PathWindow(Window owner,WorkspaceViewModel model,Guid? initial)
     {
+        Style=(Style)FindResource(typeof(Window));
         Owner=owner;vm=model;paths=Codec.Clone(vm.Board.Paths);
         if(paths.Count==0)paths.Add(new(){Name="Presentation path",Cards=vm.Board.Cards.Any(c=>c.Id==initial&&c.Kind==CardKind.Slide)?[initial!.Value]:[]});
         Title="Presentation paths — Mastermind";Width=Math.Min(890,SystemParameters.WorkArea.Width);Height=Math.Min(620,SystemParameters.WorkArea.Height);

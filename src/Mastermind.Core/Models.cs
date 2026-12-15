@@ -4,12 +4,13 @@ using System.Text.Json.Serialization;
 namespace Mastermind.Core;
 
 public enum NodeKind { Project, Folder, Board }
-public enum CardKind { Slide, Sticky, Text, Group, Portal, Image, Pdf, File, Link }
-public enum StringShape { Yarn, Straight, Curve }
+public enum CardKind { Slide, Sticky, Text, Group, Portal, Image, Pdf, File, Link, NumberBubble }
+public enum StringShape { Yarn, Straight, Curve, Bracket, Brace }
+public enum ConnectionOrientation { Horizontal, Vertical }
 public enum StringPattern { Solid, Dashed, Dotted }
 public enum Direction { Undirected, Forward, Both }
 public enum LayoutKind { Grid, Horizontal, Vertical, Deck, InsideGroup }
-public enum Appearance { Paper, Midnight, Cork }
+public enum Appearance { Paper, Midnight, Cork, Blackboard, Corporate }
 
 public readonly record struct Vec(double X, double Y)
 {
@@ -60,6 +61,7 @@ public sealed class Pin
     public double V { get; set; } = .5;
     public string Color { get; set; } = "#B93246";
 }
+public sealed record DocumentPage(string Source, string[] Comments);
 public sealed class Card
 {
     public Guid Id { get; set; } = Guid.NewGuid();
@@ -67,6 +69,9 @@ public sealed class Card
     public string Title { get; set; } = "";
     public string Body { get; set; } = "";
     public string? RichText { get; set; }
+    public string? FontColor { get; set; }
+    public double? FontSize { get; set; }
+    public DocumentPage? Page { get; set; }
     public string Color { get; set; } = "#B93246";
     public string BorderColor { get; set; } = "#B93246";
     public double Opacity { get; set; } = .12;
@@ -94,7 +99,8 @@ public sealed class Card
     public double Aspect { get; set; } = 16d/9;
     public bool SourceRemoved { get; set; }
     public bool SourceDetached { get; set; }
-    [JsonIgnore] public Box Bounds => Collapsed && Kind == CardKind.Group ? new(X,Y,Math.Min(Width,255),68) : new(X,Y,Width,Height);
+    [JsonIgnore] public double TextSize => FontSize ?? (Kind switch { CardKind.Group=>15, CardKind.Sticky=>18, _=>13 });
+    [JsonIgnore] public Box Bounds => Collapsed && Kind == CardKind.Group ? new(X,Y,Math.Min(Width,255),Math.Max(68,40+TextSize*1.4)) : new(X,Y,Width,Height);
 }
 public readonly record struct Endpoint(Guid CardId, Guid? PinId = null);
 public sealed class ThreadLink
@@ -109,6 +115,11 @@ public sealed class ThreadLink
     public double Bend { get; set; } = .35;
     public double Sag { get; set; } = 40;
     public StringShape Shape { get; set; } = StringShape.Yarn;
+    public ConnectionOrientation Orientation { get; set; }
+    public bool IsConnection { get; set; }
+    // Ordinary strings follow their endpoints. Edit Ties can also explicitly unassign a string.
+    public bool OverrideGroup { get; set; }
+    public Guid? GroupId { get; set; }
     public StringPattern Pattern { get; set; }
     public Direction Direction { get; set; }
 }
@@ -120,6 +131,7 @@ public sealed class SlidePath
 }
 public sealed class Board
 {
+    public int NextBubble { get; set; } = 1;
     public List<Card> Cards { get; set; } = [];
     public List<ThreadLink> Threads { get; set; } = [];
     public List<SlidePath> Paths { get; set; } = [];

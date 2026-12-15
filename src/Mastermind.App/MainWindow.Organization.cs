@@ -6,6 +6,49 @@ using System.Windows.Media;
 namespace Mastermind.App;
 public partial class MainWindow
 {
+    private Node? renaming;
+    private void BeginRename(object sender,RoutedEventArgs e)
+    {
+        renaming=vm.State.Active;
+        TitleEditor.Text=renaming.Name;BoardTitle.Visibility=Visibility.Collapsed;
+        TitleEditor.Visibility=Visibility.Visible;TitleEditor.Focus();TitleEditor.SelectAll();
+    }
+    private void FinishRename(object sender,KeyboardFocusChangedEventArgs e)=>EndRename(true);
+    private void EndRename(bool save)
+    {
+        var board=renaming;renaming=null;
+        TitleEditor.Visibility=Visibility.Collapsed;BoardTitle.Visibility=Visibility.Visible;
+        if(!save || board==null || !vm.State.Nodes.Contains(board))return;
+        var name=TitleEditor.Text.Trim();
+        if(name.Length==0){Notice("Board names cannot be blank.");return;}
+        if(name!=board.Name)vm.Edit("Rename board",_=>board.Name=name);
+    }
+    private void ShowGroups()
+    {
+        GroupPanel.Children.Clear();
+        var groups=vm.Board.Cards.Where(c=>c.Kind==CardKind.Group).ToLookup(c=>c.GroupId);
+        void Add(Guid? parent,int depth)
+        {
+            foreach(var group in groups[parent])
+            {
+                var button=RailButton(group.Title,group.Collapsed?"⊞":"▢");
+                button.Margin=new(Math.Min(42,depth*12),1,1,1);
+                button.Click+=(_,_)=>{
+                    if(OutlinePanel.IsVisible)ToggleOutline();
+                    SetTool(BoardTool.Hand);Surface.FocusCard(group);ShowTags();
+                };
+                button.MouseRightButtonUp+=(_,e)=>{
+                    if(OutlinePanel.IsVisible)ToggleOutline();
+                    SetTool(BoardTool.Hand);Surface.FocusCard(group);ShowTags();
+                    CanvasContext(group.Bounds.Center);e.Handled=true;
+                };
+                GroupPanel.Children.Add(button);
+                Add(group.Id,depth+1);
+            }
+        }
+        Add(null,0);
+        if(GroupPanel.Children.Count==0)GroupPanel.Children.Add(new TextBlock{Text="No groups on this board",TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=Theme.Get("Muted"),Margin=new(4,2,0,0)});
+    }
     private void RefreshTree()
     {
         buildingTree=true;try
@@ -37,7 +80,7 @@ public partial class MainWindow
     }
     private static Button RailButton(string title,string glyph)
     {
-        var row=new StackPanel{Orientation=Orientation.Horizontal};row.Children.Add(new TextBlock{Text=glyph,Width=20,Foreground=Theme.Get("Accent")});
+        var row=new DockPanel();row.Children.Add(new TextBlock{Text=glyph,Width=20,Foreground=Theme.Get("Accent")});
         row.Children.Add(new TextBlock{Text=title,TextTrimming=TextTrimming.CharacterEllipsis,FontSize=12});
         return new Button{Content=row,Padding=new(5,3,3,3),HorizontalContentAlignment=HorizontalAlignment.Left,ToolTip=title};
     }

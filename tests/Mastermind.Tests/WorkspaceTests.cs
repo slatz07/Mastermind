@@ -7,6 +7,60 @@ namespace Mastermind.Tests;
 [TestClass]
 public class WorkspaceTests
 {
+    [TestMethod] public void NestedMembershipAndOverridesControlCollapseCutAndCopy()
+    {
+        var w=Workspace.Empty();var b=w.Board;
+        var a=new Card();var c=new Card{X=320};var other=new Card{X=880};
+        b.Cards.AddRange([a,c,other]);
+        var child=BoardGraph.Group(b,[a.Id,c.Id],"Chapter",default);
+        var root=BoardGraph.Group(b,[child.Id],"Book",default);
+        var automatic=new ThreadLink{From=new(a.Id),To=new(c.Id)};
+        var removed=new ThreadLink{From=new(a.Id),To=new(c.Id),OverrideGroup=true};
+        var assigned=new ThreadLink{From=new(other.Id),To=new(a.Id),OverrideGroup=true,GroupId=root.Id};
+        var crossing=new ThreadLink{From=new(other.Id),To=new(a.Id)};
+        b.Threads.AddRange([automatic,removed,assigned,crossing]);
+        var graph=new BoardGraph(b);
+        Assert.ThrowsException<InvalidOperationException>(()=>graph.SetGroup(root,child.Id));
+        Assert.AreEqual(child.Id,graph.Owner(automatic));
+        Assert.IsNull(graph.Owner(removed));Assert.IsNull(graph.Owner(crossing));
+        root.Collapsed=true;
+        Assert.IsFalse(graph.IsVisible(a));Assert.IsFalse(graph.TryLine(automatic,out _,out _));
+        Assert.IsFalse(graph.TryLine(assigned,out _,out _));Assert.IsTrue(graph.TryLine(crossing,out _,out _));
+        root.Collapsed=false;
+        var clone=WorkspaceOps.DuplicateBranch(w,w.Active).Board!;
+        Assert.AreEqual(clone.Cards.Single(x=>x.Title=="Book").Id,clone.Threads.Single(t=>t.GroupId!=null).GroupId);
+        Assert.AreEqual(2,graph.CutTies(b,root.Id));
+        CollectionAssert.AreEqual(new[]{removed,crossing},b.Threads);
+        WorkspaceOps.Validate(w);
+    }
+    [TestMethod] public void SlideLayoutsStayTogetherInOpenSpaceInsideAnExistingGroup()
+    {
+        var w=Workspace.Empty();var b=w.Board;
+        var first=new Card{X=10,Y=12};
+        b.Cards.Add(first);
+        var nested=BoardGraph.Group(b,[first.Id],"First",default);
+        var outer=BoardGraph.Group(b,[nested.Id],"Outer",default);
+        outer.Collapsed=true;
+        var slides=Enumerable.Range(1,5).Select(i=>new RenderedSlide("s"+i,i,"Slide","",1.5,"image","thumbnail")).ToList();
+        var added=SlideImport.Apply(w,new(),new("deck","version",0,slides,"test"),b,new(Columns:2),new(10,12),nested.Id);
+        Assert.IsTrue(added.All(c=>c.GroupId==nested.Id && !c.Bounds.Intersects(first.Bounds) &&
+            nested.Bounds.Contains(new(c.Bounds.Right,c.Bounds.Bottom)) && outer.Bounds.Contains(new(c.Bounds.Right,c.Bounds.Bottom))));
+        Assert.AreEqual(328,added[1].X-added[0].X);Assert.AreEqual(added[0].X,added[2].X);
+        Assert.IsFalse(outer.Collapsed);WorkspaceOps.Validate(w);
+    }
+    [TestMethod] public void BoardExportOnlyIncludesRequestedPortalDestinationsAndHandlesCycles()
+    {
+        var w=Workspace.Empty();var second=new Node{Parent=w.ActiveBoard,Board=new()};
+        w.Nodes.Add(second);w.Nodes.Add(new Node{Parent=second.Id,Board=new()});
+        w.Board.Cards.Add(new Card{Kind=CardKind.Portal,TargetBoard=second.Id});
+        second.Board.Cards.Add(new Card{Kind=CardKind.Portal,TargetBoard=w.ActiveBoard});
+        var saved=Codec.Write(w);
+        var plain=WorkspaceOps.BoardExport(w);
+        Assert.AreEqual(2,plain.Nodes.Count);Assert.IsNull(plain.Board.Cards.Single().TargetBoard);
+        var linked=WorkspaceOps.BoardExport(w,true);
+        Assert.AreEqual(3,linked.Nodes.Count);Assert.AreEqual(second.Id,linked.Board.Cards.Single().TargetBoard);
+        Assert.AreEqual(saved,Codec.Write(w));
+    }
     [TestMethod] public void NestedGroupsRedirectStringsWithoutChangingTheirEndpoints()
     {
         var w=Workspace.Empty();var a=new Card{X=0};var b=new Card{X=600};var pin=new Pin{U=.25,V=.8};a.Pins.Add(pin);

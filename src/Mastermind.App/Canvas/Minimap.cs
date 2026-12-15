@@ -14,17 +14,17 @@ public sealed class Minimap:FrameworkElement
     private void Rebuild()
     {
         if(board?.Vm==null)return;
-        map=DrawOverview(board.Vm.Board);
+        map=DrawOverview(board.Vm.Board,board.IsCardVisible);
         var bounds=map.Bounds;
         extent=bounds.IsEmpty?new(-100,-100,400,300):new Box(bounds.X,bounds.Y,bounds.Width,bounds.Height).Pad(42);
         InvalidateVisual();
     }
-    internal static DrawingGroup DrawOverview(Board scene)
+    internal static DrawingGroup DrawOverview(Board scene,Func<Card,bool>? visible=null)
     {
         var overview=new DrawingGroup();using(var d=overview.Open())
         {
             var graph=new BoardGraph(scene);
-            foreach(var c in scene.Cards.Where(graph.IsVisible).OrderBy(c=>c.Kind!=CardKind.Group))
+            foreach(var c in scene.Cards.Where(visible??graph.IsVisible).OrderBy(c=>c.Kind!=CardKind.Group))
             {
                 var b=c.Bounds;var brush=c.Kind==CardKind.Group?Theme.Alpha(c.Color,.17):Theme.Alpha(c.Kind==CardKind.Sticky?c.Color:"#A9616B",.84);
                 d.DrawRoundedRectangle(brush,null,new Rect(b.X,b.Y,b.W,b.H),6,6);

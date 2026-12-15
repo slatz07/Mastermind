@@ -6,6 +6,17 @@ namespace Mastermind.App;
 
 public static class Images
 {
+    internal static string StorePng(BitmapSource bitmap,IAssetVault vault)
+    {
+        using var bytes=new MemoryStream();
+        var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        encoder.Save(bytes);bytes.Position=0;return vault.Put(bytes,".png");
+    }
+    internal static string StoreThumbnail(BitmapSource bitmap,IAssetVault vault)
+    {
+        var k=Math.Min(1,Math.Min(504d/bitmap.PixelWidth,1008d/bitmap.PixelHeight));
+        return StorePng(new TransformedBitmap(bitmap,new ScaleTransform(k,k)),vault);
+    }
     public static BitmapSource Read(string file,int width=0)
     {
         using var stream=File.OpenRead(file);var bitmap=new BitmapImage();

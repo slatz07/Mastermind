@@ -36,13 +36,32 @@ public static class Theme
         var key=$"#{(byte)(Math.Clamp(opacity,0,1)*255):X2}{c.R:X2}{c.G:X2}{c.B:X2}";return Brush(key);
     }
     public static Brush Get(string key)=>(Brush)Application.Current.FindResource(key);
+    public static Brush Contrast(string hex,double opacity=1)
+    {
+        var c=((SolidColorBrush)Brush(hex)).Color;
+        if(opacity<1)
+        {
+            var background=((SolidColorBrush)Get("CanvasPaper")).Color;
+            byte Blend(byte fg,byte bg)=>(byte)(fg*opacity+bg*(1-opacity));
+            c=Color.FromRgb(Blend(c.R,background.R),Blend(c.G,background.G),Blend(c.B,background.B));
+        }
+        return .2126*c.ScR+.7152*c.ScG+.0722*c.ScB>.179?Brushes.Black:Brushes.White;
+    }
     public static void Apply(Appearance theme)
     {
-        var dark=theme==Appearance.Midnight;
-        void Set(string k,string v)=>Application.Current.Resources[k]=Brush(v);
-        Set("Ink",dark?"#F4ECE7":"#2E2929");Set("Muted",dark?"#BBAEB0":"#706467");Set("Panel",dark?"#292427":"#FFFCFA");
-        Set("Rail",dark?"#241F22":"#F6F2EF");Set("CanvasPaper",dark?"#201D20":theme==Appearance.Cork?"#D9B68C":"#F7F4EF");
-        Set("Line",dark?"#4E4247":"#DFD8D4");Set("Wash",dark?"#493038":"#F5E5E4");Set("Accent",dark?"#EBA4AE":"#962C40");
-        Set("Action",dark?"#9C3B50":"#90283E");Set("Dot",dark?"#53464C":theme==Appearance.Cork?"#B48B64":"#D3CAC4");
+        string[] keys=["Ink","Muted","Panel","Rail","CanvasPaper","Line","Wash","Accent","Action","Dot"];
+        string[] palette=theme switch
+        {
+            Appearance.Midnight=>["#FFFFFF","#E1D8DD","#292427","#241F22","#201D20","#75666E","#593443","#FFB2C1","#A03750","#53464C"],
+            Appearance.Blackboard=>["#FFFFFF","#CCE9DC","#143E34","#10362D","#0C3027","#619584","#215F50","#FFE393","#14604D","#396456"],
+            Appearance.Corporate=>["#142238","#43536A","#FFFFFF","#F4F6FA","#E7EBF0","#A4B1C2","#D9E7FB","#134A99","#144995","#B3BECF"],
+            _=>["#2E2929","#706467","#FFFCFA","#F6F2EF",theme==Appearance.Cork?"#D9B68C":"#F7F4EF","#DFD8D4","#F5E5E4","#962C40","#90283E",theme==Appearance.Cork?"#B48B64":"#D3CAC4"]
+        };
+        var resources=Application.Current.Resources;
+        for(int i=0;i<keys.Length;i++)
+        {
+            var brush=Brush(palette[i]);
+            if(resources[keys[i]]!=brush)resources[keys[i]]=brush;
+        }
     }
 }

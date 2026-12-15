@@ -10,7 +10,7 @@ public interface IAssetVault
 public static class AssetReferences
 {
     public static IEnumerable<string> All(Workspace workspace) => workspace.Nodes.Where(n=>n.Board!=null)
-        .SelectMany(n=>n.Board!.Cards).SelectMany(c=>new[]{c.Asset,c.Thumbnail,c.SourceVersion})
+        .SelectMany(n=>n.Board!.Cards).SelectMany(c=>new[]{c.Asset,c.Thumbnail,c.SourceVersion,c.Page?.Source})
         .Concat(workspace.Sources.Select(s=>s.Version))
         .Where(s=>!string.IsNullOrWhiteSpace(s)).Select(s=>s!).Distinct(StringComparer.Ordinal);
 }

@@ -15,6 +15,7 @@ internal sealed class InspectorWindow:Window
     private Point? drag;private double sx,sy;
     public InspectorWindow(Window owner,WorkspaceViewModel model,Card initial)
     {
+        Style=(Style)FindResource(typeof(Window));
         Owner=owner;vm=model;card=initial;Title="Slide inspection";Width=Math.Min(1300,SystemParameters.WorkArea.Width);Height=Math.Min(840,SystemParameters.WorkArea.Height);
         WindowStartupLocation=WindowStartupLocation.CenterOwner;MinWidth=680;MinHeight=410;ShowInTaskbar=false;
         var root=new DockPanel();Content=root;var top=new DockPanel{Margin=new(12,8,12,8)};DockPanel.SetDock(top,Dock.Top);root.Children.Add(top);
@@ -42,7 +43,7 @@ internal sealed class InspectorWindow:Window
     }
     private void Step(int direction)
     {
-        var slides=vm.Board.Cards.Where(c=>c.Kind==card.Kind&&c.SourceId==card.SourceId).OrderBy(c=>c.SlideNumber).ToList();
+        var slides=vm.Board.Cards.Where(c=>c.Kind==card.Kind&&c.SourceId==card.SourceId && c.Page?.Source==card.Page?.Source).OrderBy(c=>c.SlideNumber).ToList();
         var i=slides.IndexOf(card)+direction;if(i<0||i>=slides.Count||!ResolveChanges())return;card=slides[i];ShowCard();
     }
     private void SetZoom(double value){zoom=Math.Clamp(value,.25,5);if(viewport.ActualWidth>25){image.Width=(viewport.ActualWidth-18)*zoom;image.Height=(viewport.ActualHeight-18)*zoom;}}
@@ -53,7 +54,15 @@ internal sealed class InspectorWindow:Window
         else properties.Children.Add(new TextBlock{Text="The managed image is missing. Refresh the source presentation to restore it.",TextWrapping=TextWrapping.Wrap});
         properties.Children.Add(new TextBlock{Text=card.Title,FontSize=22,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
         var src=vm.State.Sources.FirstOrDefault(s=>s.Id==card.SourceId);properties.Children.Add(EditorDialog.Caption(src==null?card.FileName??"Image":Path.GetFileName(src.Path)+"  ·  Slide "+card.SlideNumber));
-        properties.Children.Add(EditorDialog.Caption("Original speaker notes"));properties.Children.Add(new TextBlock{Text=card.SpeakerNotes.Length>0?card.SpeakerNotes:"No source notes.",TextWrapping=TextWrapping.Wrap});
+        if(card.Page is DocumentPage page)
+        {
+            if(page.Comments.Length>0)properties.Children.Add(EditorDialog.Caption("Page comments"));
+            foreach(var comment in page.Comments)properties.Children.Add(new TextBlock{Text=comment,TextWrapping=TextWrapping.Wrap,Margin=new(0,4,0,8)});
+        }
+        else
+        {
+            properties.Children.Add(EditorDialog.Caption("Original speaker notes"));properties.Children.Add(new TextBlock{Text=card.SpeakerNotes.Length>0?card.SpeakerNotes:"No source notes.",TextWrapping=TextWrapping.Wrap});
+        }
         TextBox Box(string label,string value,bool multi){properties.Children.Add(EditorDialog.Caption(label));var b=EditorDialog.Input(value,multi);properties.Children.Add(b);return b;}
         speaker=Box("Speaker notes for export",card.EditedNotes??card.SpeakerNotes,true);annotation=Box("Workspace annotations",card.Body,true);tags=Box("Tags",string.Join(", ",card.Tags),false);
         var graph=new BoardGraph(vm.Board);var related=graph.Connected([card.Id],1);related.Remove(card.Id);properties.Children.Add(EditorDialog.Caption("Connected objects"));

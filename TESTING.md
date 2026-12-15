@@ -9,7 +9,11 @@ Run **tools/verify.ps1** from the source tree on Windows x64 with the .NET 10 SD
 
 The core tests use MSTest assertions. The included runner executes the same test methods on machines where the Visual Studio test platform's loopback transport is restricted. The desktop check uses the real main window, dialogs, view model, SQLite store and renderer. Each run saves a workspace preview and test exports to its output directory.
 
-## Local run on November 24, 2026
+## Local run on December 15, 2026
+
+The 0.2.0 Windows x64 Release build completed with zero warnings and errors. All 16 core and integration tests, 52 desktop checks including Word, and two PowerPoint checks passed. The desktop run used a separate workspace and rendered the new themes, Midnight settings, the properties and Slice dialogs, and PDF and Word board exports.
+
+## Earlier run on November 24, 2026
 
 The Windows x64 Release build completed with zero warnings and errors. All 13 automated core and integration tests and all 19 desktop checks passed. Twelve software captures of the large board took 539 ms on this machine. An independent PowerPoint parser read the editable text and speaker notes in the selected order from the PDF-backed export.
 
@@ -26,13 +30,15 @@ The packaged executable opened the sample on a fresh workspace and closed normal
 | Persistence and recovery | Reopen the same graph from SQLite, reject a stale writer, round-trip a portable archive, repair damaged cached bytes, reject a corrupt archive before accepting assets, and check that failed or cancelled imports preserve saved state. |
 | Editable export and notes | Compose slides from two source packages with native text, repeated steps and edited speaker notes. Verify order and source bytes. A notes-only copy retains unrelated original parts and can add a previously missing notes page. |
 | Real UI | Open the first-run board, zoom, switch to outline, use the add-note dialog, edit a slide annotation, navigate a portal, open presentation paths and check autosave. |
+| Board tools | Check menu order, connection geometry and orientation, numbering after reset and reload, group isolation, tie removal, inline renaming, text formatting, color synchronization and dark settings. |
+| Documents | Import individual PDF pages and paginated TXT, check selection and open space, then slice text, compare pixel heights and confirm exact Undo, Redo, pin and path recovery. Round-trip board exports and verify isolated portal handling. |
 | PDF evidence | Store a PDF attachment, count its pages and render a 504-pixel-wide first-page thumbnail. |
 | Large boards | Query a spatial index with 10,000 items. Pan a real canvas containing 1,200 cards and 1,199 strings through twelve software-captured frames. The harness reports elapsed time for the current machine. |
 | Package | The ZIP script checks for the app, native dependencies, documentation, sources and samples. For the local release, also extract the ZIP and launch the executable against a new workspace. |
 
 ## Native Office gate
 
-The native Office check requires desktop PowerPoint to start through COM in the signed-in Windows session. It opens the editable sample, renders native slide content, checks preview dimensions and original file bytes, then reopens and renders a newly exported presentation. Windows returned access denied (0x80070005) at Office activation in the build environment. The PDF-backed tests exercise the editable import/export path independently.
+The opt-in **-Office** checks require desktop Word and PowerPoint through COM in the signed-in Windows session. The Word check imports a two-page document with a comment anchored only to page two, checks the original bytes and opens a Word board export. The PowerPoint check opens the editable sample, renders native slide content, checks preview dimensions and original file bytes, then reopens and renders a newly exported presentation. The PDF-backed tests exercise the editable import/export path independently.
 
 For a legacy compatibility pass, open a test deck in PowerPoint, save a disposable PowerPoint 97–2003 copy, and import that .ppt. Check slide count, speaker notes and charts, reorder slides in a copy, then refresh the board. On a machine with different fonts or display scaling, inspect the exported editable deck in PowerPoint and compare it with its original.
 

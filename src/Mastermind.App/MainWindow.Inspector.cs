@@ -50,27 +50,42 @@ public partial class MainWindow
             InspectorButton("Open path builder",ShowPaths);InspectorSection("Sources");
             foreach(var s in vm.State.Sources.Where(s=>vm.Board.Cards.Any(c=>c.SourceId==s.Id)))InspectorText(Path.GetFileName(s.Path));
             if(!vm.Board.Cards.Any(x=>x.SourceId!=null))InspectorText("Import a presentation to add slide cards.",12,false,true);
-            InspectorSection("Board controls");InspectorText("Drag to select cards. Hold Space and drag to pan. Double-click a card to open it.",12,false,true);
+            InspectorSection("Board controls");InspectorText("Drag blank space to pan. Use Select to draw a selection. Double-click a card to open it.",12,false,true);
             return;
         }
-        InspectorText(c.Kind switch{CardKind.Slide=>"POWERPOINT SLIDE",CardKind.Portal=>"BOARD PORTAL",CardKind.Group=>"GROUP",CardKind.Sticky=>"STICKY NOTE",_=>c.Kind.ToString().ToUpperInvariant()},10,true,true);
+        InspectorText(c.Kind switch{CardKind.Slide=>c.Page==null?"POWERPOINT SLIDE":"DOCUMENT SLIDE",CardKind.NumberBubble=>"NUMBER BUBBLE",CardKind.Portal=>"BOARD PORTAL",CardKind.Group=>"GROUP",CardKind.Sticky=>"STICKY NOTE",_=>c.Kind.ToString().ToUpperInvariant()},10,true,true);
         InspectorText(c.Title,21,true);
         if(c.Kind==CardKind.Slide)
         {
             var src=vm.State.Sources.FirstOrDefault(s=>s.Id==c.SourceId);
             InspectorText($"Slide {c.SlideNumber:00}   ·   {c.Aspect:0.00}:1",12,false,true);
-            InspectorButton("Inspect slide   ↗",()=>OpenCard(c),true);
-            InspectorSection("Source presentation");InspectorText(src==null?"Source unavailable":Path.GetFileName(src.Path));if(c.SourceRemoved)InspectorText("Removed from source. Archived copy available.",12,true);
-            InspectorSection("Speaker notes");InspectorText(string.IsNullOrWhiteSpace(c.EditedNotes??c.SpeakerNotes)?"No speaker notes.":c.EditedNotes??c.SpeakerNotes);
+            InspectorButton("View Slide   ↗",()=>OpenCard(c),true);
+            if(c.Page is DocumentPage page)
+            {
+                InspectorButton("Slice…",()=>Slice(c));InspectorSection("Source file");InspectorText(c.FileName??"Document");
+                if(page.Comments.Length>0){InspectorSection("Page comments");foreach(var comment in page.Comments)InspectorText(comment);}
+            }
+            else
+            {
+                InspectorSection("Source presentation");InspectorText(src==null?"Source unavailable":Path.GetFileName(src.Path));if(c.SourceRemoved)InspectorText("Removed from source. Archived copy available.",12,true);
+                InspectorSection("Speaker notes");InspectorText(string.IsNullOrWhiteSpace(c.EditedNotes??c.SpeakerNotes)?"No speaker notes.":c.EditedNotes??c.SpeakerNotes);
+            }
         }
-        else if(c.Kind==CardKind.Group){InspectorText(vm.Board.Cards.Count(x=>x.GroupId==c.Id)+" direct members");InspectorButton(c.Collapsed?"Expand group":"Collapse group",()=>OpenCard(c));}
+        else if(c.Kind==CardKind.Group)
+        {
+            InspectorText(vm.Board.Cards.Count(x=>x.GroupId==c.Id)+" direct members");
+            InspectorButton(c.Collapsed?"Expand Group":"Collapse Group",()=>OpenCard(c));
+            if(Surface.IsolatedGroup!=c.Id)InspectorButton("Isolate Group",()=>Surface.IsolateGroup(c));
+            InspectorButton("Edit Ties…",()=>EditTies(c));
+        }
+        else if(c.Kind==CardKind.NumberBubble)InspectorButton("Reset numbering",()=>vm.Edit("Reset numbering",w=>w.Board.NextBubble=1));
         else if(c.Kind==CardKind.Portal)InspectorButton("Open linked board   ↗",()=>OpenCard(c),true);
-        else if(c.Kind is CardKind.Pdf or CardKind.File or CardKind.Image or CardKind.Link)InspectorButton("Open evidence   ↗",()=>OpenCard(c),true);
-        else if(c.Kind==CardKind.Text)InspectorButton("Edit formatted text…",()=>RichEditor.Edit(this,vm,c));
+        else if(c.Kind is CardKind.Pdf or CardKind.File or CardKind.Image or CardKind.Link)InspectorButton(c.Kind==CardKind.Link?"Open link   ↗":"Open file   ↗",()=>OpenCard(c),true);
+        else if(c.Kind is CardKind.Text or CardKind.Sticky)InspectorButton("Edit text…",()=>RichEditor.Edit(this,vm,c));
         InspectorSection(c.Kind==CardKind.Sticky?"Note":"Workspace notes");
         InspectorText(string.IsNullOrWhiteSpace(c.Body)?"No workspace notes.":c.Body,12,false,string.IsNullOrWhiteSpace(c.Body));
         if(c.Tags.Count>0){InspectorSection("Tags");foreach(var s in c.Tags)InspectorText("#   "+s,12,false,true);}
-        InspectorButton("Edit properties…",()=>EditProperties(c));
+        InspectorButton("Edit Properties…",()=>EditProperties(c));
         int count=vm.Board.Threads.Count(t=>t.From.CardId==c.Id||t.To.CardId==c.Id);
         InspectorSection("Connections");InspectorText($"{count} {(count==1?"string":"strings")}   ·   {c.Pins.Count} {(c.Pins.Count==1?"pin":"pins")}",12,false,true);
         if(count>0)InspectorButton("Isolate connections ▾",()=>Menu(null,[("Direct connections","iso1"),("Two levels","iso2"),("Connected cluster","isoall"),("Exit isolation","uniso")]));
@@ -78,19 +93,35 @@ public partial class MainWindow
     private sealed record Pick(Guid? Id,string Name){public override string ToString()=>Name;}
     private void EditProperties(Card c)
     {
-        var d=new EditorDialog(this,"Card properties");var title=d.TextField("Title",c.Title,required:true);var body=d.TextField(c.Kind==CardKind.Sticky?"Note":"Workspace notes / description",c.Body,true);
-        var tags=d.TextField("Tags   ·   separate with commas, nest with >",string.Join(", ",c.Tags));var color=d.TextField("Color",c.Color);
-        d.Validate(()=>EditorDialog.ValidColor(color.Text)?null:"Use a six-digit hex color.");
+        var isGroup=c.Kind==CardKind.Group;
+        var d=new EditorDialog(this,isGroup?"Group properties":"Card properties",width:470);
+        var title=d.TextField(isGroup?"Group name":"Title",c.Title,required:true);
+        if(c.Kind==CardKind.NumberBubble)title.IsReadOnly=true;
+        var font=isGroup?d.NumberField("Group name font size",c.TextSize,6,96):null;
+        var color=d.ColorPicker(isGroup?"Group color":c.Kind==CardKind.Sticky?"Paper color":"Color",c.Color,isGroup);
+        TextBox? opacity=null,border=null,url=null;ComboBox? dest=null;
+        if(isGroup)
+        {
+            opacity=d.OpacityField(c.Opacity);border=d.TextField("Border color",c.BorderColor);
+            color.Changed+=hex=>border.Text=hex;
+            d.Validate(()=>EditorDialog.ValidColor(border.Text)?null:"Enter a valid border color.");
+        }
         var groups=new List<Pick>{new(null,"None")};var excluded=new BoardGraph(vm.Board).WithMembers([c.Id]);
         groups.AddRange(vm.Board.Cards.Where(x=>x.Kind==CardKind.Group&&!excluded.Contains(x.Id)).Select(x=>new Pick(x.Id,x.Title)));
         var group=d.Choice("Parent group",groups,groups.FirstOrDefault(g=>g.Id==c.GroupId)??groups[0]);
-        TextBox? opacity=null,border=null,url=null;ComboBox? dest=null;
-        if(c.Kind==CardKind.Group){opacity=d.NumberField("Fill opacity",c.Opacity,0,1);border=d.TextField("Border color",c.BorderColor);d.Validate(()=>EditorDialog.ValidColor(border.Text)?null:"Enter a valid border color.");}
+        var body=d.TextField(c.Kind==CardKind.Sticky?"Note":"Workspace notes / description",c.Body,true);
+        var tags=d.TextField("Tags   ·   separate with commas, nest with >",string.Join(", ",c.Tags));
         if(c.Kind==CardKind.Link){url=d.TextField("Web address",c.Link??"");d.Validate(()=>WebAddress(url.Text)==null?"Enter an HTTP or HTTPS address.":null);}
         if(c.Kind==CardKind.Portal){var boards=vm.State.Nodes.Where(n=>n.Board!=null).ToList();dest=d.Choice("Linked board",boards,boards.FirstOrDefault(n=>n.Id==c.TargetBoard)??boards[0]);}
         if(!d.Ask())return;vm.Edit("Edit card",_=>{
-            c.Title=title.Text.Trim();if(c.Body!=body.Text)c.RichText=null;c.Body=body.Text;c.Color=color.Text;c.Tags=WorkspaceOps.ParseTags(tags.Text).ToList();
-            new BoardGraph(vm.Board).SetGroup(c,((Pick)group.SelectedItem).Id);
+            c.Title=title.Text.Trim();if(c.Body!=body.Text)c.RichText=null;c.Body=body.Text;c.Color=color.Hex;c.Tags=WorkspaceOps.ParseTags(tags.Text).ToList();
+            var graph=new BoardGraph(vm.Board);
+            if(font!=null)
+            {
+                c.FontSize=EditorDialog.Number(font);
+                foreach(var child in vm.Board.Cards.Where(x=>x.GroupId==c.Id))graph.Enclose(child);
+            }
+            graph.SetGroup(c,((Pick)group.SelectedItem).Id);graph.Enclose(c);
             if(opacity!=null)c.Opacity=EditorDialog.Number(opacity);if(border!=null)c.BorderColor=border.Text;if(url!=null)c.Link=url.Text.Trim();if(dest?.SelectedItem is Node n)c.TargetBoard=n.Id;
         });
     }
@@ -99,8 +130,9 @@ public partial class MainWindow
         var d=new EditorDialog(this,"String properties");var label=d.TextField("Label",t.Label);var color=d.TextField("Color",t.Color);
         d.Validate(()=>EditorDialog.ValidColor(color.Text)?null:"Enter a six-digit hex color.");
         var shape=d.Choice("Style",Enum.GetValues<StringShape>(),t.Shape);var direction=d.Choice("Direction",Enum.GetValues<Direction>(),t.Direction);
+        var orientation=d.Choice("Orientation",Enum.GetValues<ConnectionOrientation>(),t.Orientation);
         var pattern=d.Choice("Pattern",Enum.GetValues<StringPattern>(),t.Pattern);var thick=d.NumberField("Thickness",t.Thickness,.5,16);var opacity=d.NumberField("Opacity",t.Opacity,.05,1);
         var sag=d.NumberField("String sag",t.Sag,0,400);var bend=d.NumberField("Curvature",t.Bend,.05,.95);
-        if(d.Ask())vm.Edit("Edit string",_=>{t.Label=label.Text;t.Color=color.Text;t.Shape=(StringShape)shape.SelectedItem;t.Direction=(Direction)direction.SelectedItem;t.Pattern=(StringPattern)pattern.SelectedItem;t.Thickness=EditorDialog.Number(thick);t.Opacity=EditorDialog.Number(opacity);t.Sag=EditorDialog.Number(sag);t.Bend=EditorDialog.Number(bend);});
+        if(d.Ask())vm.Edit("Edit string",_=>{t.Label=label.Text;t.Color=color.Text;t.Shape=(StringShape)shape.SelectedItem;t.Orientation=(ConnectionOrientation)orientation.SelectedItem;t.Direction=(Direction)direction.SelectedItem;t.Pattern=(StringPattern)pattern.SelectedItem;t.Thickness=EditorDialog.Number(thick);t.Opacity=EditorDialog.Number(opacity);t.Sag=EditorDialog.Number(sag);t.Bend=EditorDialog.Number(bend);});
     }
 }

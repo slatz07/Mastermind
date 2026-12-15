@@ -2,7 +2,9 @@
 
 | Area | Current behavior |
 | --- | --- |
-| Windows and Office | The packaged app targets Windows x64. Live Office rendering and legacy conversion need a locally installed, activated copy of desktop PowerPoint in an interactive session. The release test environment denied Office COM activation. The native Office integration check is supplied for that environment. |
+| Windows and Office | The packaged app targets Windows x64. Native PowerPoint rendering and legacy conversion need desktop PowerPoint. DOCX import requires desktop Word in an interactive session. PDF and TXT import and board export run without Office. |
+| Document pages | Pages and slices are images. Word comments belong to the source page and stay available on its slices. Document slides can use image-based presentation export. |
+| Board snapshots | PDF and Word show a single image of the board. Large layouts scale to at most 6,500 pixels on either side and 24 megapixels total. Use the native board file for editable objects and full-size slide previews. |
 | Renderers | The bundled sample and supported full-frame JPEG decks work directly. A matching slide-sized PDF provides previews for a general editable .pptx without Office. Automatic LibreOffice conversion is outside this release. |
 | Matching a PDF | Page count and dimensions are checked. Two PDFs can have the same count and dimensions. Choose the PDF exported from the same version and in the same order. |
 | PowerPoint fidelity | Previews are static. Fonts and installed Office features affect native rendering. Embedded video playback, animations and editing slide shapes inside Mastermind are outside the board inspector. |

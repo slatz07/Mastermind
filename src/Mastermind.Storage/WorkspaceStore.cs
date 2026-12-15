@@ -7,7 +7,7 @@ public sealed class WorkspaceStore
 {
     private record Row(string Kind,Guid Id,Guid? Owner,int Ordinal,string Data);
     private record Header(Guid ActiveBoard,Preferences Settings);
-    private record NodeRecord(Guid Id,Guid? Parent,NodeKind Kind,string Name,bool Expanded,Camera? Camera,List<SlidePath>? Paths);
+    private record NodeRecord(Guid Id,Guid? Parent,NodeKind Kind,string Name,bool Expanded,Camera? Camera,List<SlidePath>? Paths,int NextBubble=1);
     private readonly string connectionString;
     private readonly object gate=new();
     private Dictionary<(string,Guid),Row> previous=[];
@@ -53,7 +53,7 @@ public sealed class WorkspaceStore
             foreach(var r in rows.Where(r=>r.Kind=="node"))
             {
                 var n=Codec.Read<NodeRecord>(r.Data);
-                w.Nodes.Add(new Node { Id=n.Id,Parent=n.Parent,Kind=n.Kind,Name=n.Name,Expanded=n.Expanded,Board=n.Camera==null?null:new Board{Camera=n.Camera,Paths=n.Paths??[]} });
+                w.Nodes.Add(new Node { Id=n.Id,Parent=n.Parent,Kind=n.Kind,Name=n.Name,Expanded=n.Expanded,Board=n.Camera==null?null:new Board{Camera=n.Camera,Paths=n.Paths??[],NextBubble=n.NextBubble} });
             }
             var owners=w.Nodes.ToDictionary(n=>n.Id);
             foreach(var r in rows)
@@ -74,7 +74,7 @@ public sealed class WorkspaceStore
         int nIndex=0;
         foreach(var n in w.Nodes)
         {
-            yield return new("node",n.Id,n.Parent,nIndex++,Codec.Write(new NodeRecord(n.Id,n.Parent,n.Kind,n.Name,n.Expanded,n.Board?.Camera,n.Board?.Paths)));
+            yield return new("node",n.Id,n.Parent,nIndex++,Codec.Write(new NodeRecord(n.Id,n.Parent,n.Kind,n.Name,n.Expanded,n.Board?.Camera,n.Board?.Paths,n.Board?.NextBubble??1)));
             if(n.Board is not Board b)continue;
             for(int i=0;i<b.Cards.Count;i++)yield return new("card",b.Cards[i].Id,n.Id,i,Codec.Write(b.Cards[i]));
             for(int i=0;i<b.Threads.Count;i++)yield return new("string",b.Threads[i].Id,n.Id,i,Codec.Write(b.Threads[i]));
