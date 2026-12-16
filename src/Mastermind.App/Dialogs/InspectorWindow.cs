@@ -1,14 +1,19 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
 
 namespace Mastermind.App;
 internal sealed class InspectorWindow:Window
 {
     private readonly WorkspaceViewModel vm;
     private Card card;
-    private readonly Image image=new(){Stretch=System.Windows.Media.Stretch.Uniform};
-    private readonly ScrollViewer viewport=new(){HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,Background=Theme.Get("CanvasPaper")};
+    private readonly Image image=new(){Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    private readonly ScrollViewer viewport=new(){HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
+        HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Background=Theme.Get("CanvasPaper"),BorderThickness=new(0),Padding=new(0)};
+    private readonly PdfPreviewCache pdfPreviews;
+    private BitmapSource? original;
     private readonly StackPanel properties=new(){Margin=new(16)};
     private TextBox speaker=null!,annotation=null!,tags=null!;
     private double zoom=1;
@@ -24,7 +29,11 @@ internal sealed class InspectorWindow:Window
         Button("‹ Previous",()=>Step(-1));Button("Next ›",()=>Step(1));Button("−",()=>SetZoom(zoom/1.25));Button("＋",()=>SetZoom(zoom*1.25));Button("Fit preview",()=>SetZoom(1));Button("Full screen",()=>WindowState=WindowState==WindowState.Maximized?WindowState.Normal:WindowState.Maximized);
         Button("Save changes",Save);Button("Close",Close);
         var right=new ScrollViewer{Content=properties,Width=285,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};DockPanel.SetDock(right,Dock.Right);root.Children.Add(right);
+        pdfPreviews=new(vm.Vault,()=>SetZoom(zoom));
+        RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
         viewport.Content=image;root.Children.Add(viewport);
+        DpiChanged+=(_,_)=>SetZoom(zoom);
+        Closed+=(_,_)=>pdfPreviews.BeginFrame();
         viewport.SizeChanged+=(_,_)=>SetZoom(zoom);viewport.PreviewMouseWheel+=(_,e)=>{SetZoom(zoom*Math.Pow(1.15,e.Delta/120d));e.Handled=true;};
         viewport.PreviewMouseLeftButtonDown+=(_,e)=>{drag=e.GetPosition(viewport);sx=viewport.HorizontalOffset;sy=viewport.VerticalOffset;viewport.CaptureMouse();};
         viewport.PreviewMouseMove+=(_,e)=>{if(drag is Point p){var current=e.GetPosition(viewport);viewport.ScrollToHorizontalOffset(sx+p.X-current.X);viewport.ScrollToVerticalOffset(sy+p.Y-current.Y);}};
@@ -46,22 +55,31 @@ internal sealed class InspectorWindow:Window
         var slides=vm.Board.Cards.Where(c=>c.Kind==card.Kind&&c.SourceId==card.SourceId && c.Page?.Source==card.Page?.Source).OrderBy(c=>c.SlideNumber).ToList();
         var i=slides.IndexOf(card)+direction;if(i<0||i>=slides.Count||!ResolveChanges())return;card=slides[i];ShowCard();
     }
-    private void SetZoom(double value){zoom=Math.Clamp(value,.25,5);if(viewport.ActualWidth>25){image.Width=(viewport.ActualWidth-18)*zoom;image.Height=(viewport.ActualHeight-18)*zoom;}}
+    private void SetZoom(double value)
+    {
+        zoom=Math.Clamp(value,.25,5);
+        pdfPreviews.BeginFrame();
+        if(original==null || viewport.ActualWidth<1 || viewport.ActualHeight<1)return;
+        var fit=Images.Fit(new Rect(viewport.RenderSize),(double)original.PixelWidth/original.PixelHeight);
+        image.Width=fit.Width*zoom;image.Height=fit.Height*zoom;
+        var pixels=image.Width*VisualTreeHelper.GetDpi(image).DpiScaleX;
+        image.Source=PdfView.From(card) is PdfView page?pdfPreviews.Get(page,original,pixels):original;
+    }
     private void ShowCard()
     {
-        Title=card.Title+" — Mastermind";properties.Children.Clear();image.Source=null;
-        if(card.Asset!=null&&File.Exists(vm.Vault.Resolve(card.Asset)))image.Source=Images.Read(vm.Vault.Resolve(card.Asset));
+        Title=card.Title+" — Mastermind";properties.Children.Clear();image.Source=original=null;
+        if(card.Asset!=null&&File.Exists(vm.Vault.Resolve(card.Asset)))image.Source=original=Images.Read(vm.Vault.Resolve(card.Asset));
         else properties.Children.Add(new TextBlock{Text="The managed image is missing. Refresh the source presentation to restore it.",TextWrapping=TextWrapping.Wrap});
         properties.Children.Add(new TextBlock{Text=card.Title,FontSize=22,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
         var src=vm.State.Sources.FirstOrDefault(s=>s.Id==card.SourceId);properties.Children.Add(EditorDialog.Caption(src==null?card.FileName??"Image":Path.GetFileName(src.Path)+"  ·  Slide "+card.SlideNumber));
         if(card.Page is DocumentPage page)
         {
             if(page.Comments.Length>0)properties.Children.Add(EditorDialog.Caption("Page comments"));
-            foreach(var comment in page.Comments)properties.Children.Add(new TextBlock{Text=comment,TextWrapping=TextWrapping.Wrap,Margin=new(0,4,0,8)});
+            foreach(var comment in page.Comments)properties.Children.Add(new TextBlock{Text=comment,Foreground=Theme.Get("StaticInk"),TextWrapping=TextWrapping.Wrap,Margin=new(0,4,0,8)});
         }
         else
         {
-            properties.Children.Add(EditorDialog.Caption("Original speaker notes"));properties.Children.Add(new TextBlock{Text=card.SpeakerNotes.Length>0?card.SpeakerNotes:"No source notes.",TextWrapping=TextWrapping.Wrap});
+            properties.Children.Add(EditorDialog.Caption("Original speaker notes"));properties.Children.Add(new TextBlock{Text=card.SpeakerNotes.Length>0?card.SpeakerNotes:"No source notes.",Foreground=Theme.Get("StaticInk"),TextWrapping=TextWrapping.Wrap});
         }
         TextBox Box(string label,string value,bool multi){properties.Children.Add(EditorDialog.Caption(label));var b=EditorDialog.Input(value,multi);properties.Children.Add(b);return b;}
         speaker=Box("Speaker notes for export",card.EditedNotes??card.SpeakerNotes,true);annotation=Box("Workspace annotations",card.Body,true);tags=Box("Tags",string.Join(", ",card.Tags),false);

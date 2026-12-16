@@ -16,6 +16,7 @@ public sealed partial class BoardSurface : FrameworkElement
     private SpatialIndex<Card> cards=new();
     private SpatialIndex<ThreadLink> threads=new();
     private ImageCache images=null!;
+    private PdfPreviewCache pdfPreviews=null!;
     private readonly Dictionary<Guid,int> depth=[];
     private readonly Dictionary<Guid,int> order=[];
     private readonly Dictionary<Guid,DrawingBrush> portalPreviews=[];
@@ -45,7 +46,9 @@ public sealed partial class BoardSurface : FrameworkElement
     public BoardSurface(){Focusable=true;ClipToBounds=true;SnapsToDevicePixels=false;AllowDrop=true;}
     public void Attach(WorkspaceViewModel model)
     {
-        Vm=model;images=new(model.Vault);Vm.SceneChanged+=Rebuild;Rebuild();
+        Vm=model;images=new(model.Vault);pdfPreviews=new(model.Vault,InvalidateVisual);
+        RenderOptions.SetBitmapScalingMode(this,BitmapScalingMode.HighQuality);
+        Vm.SceneChanged+=Rebuild;Rebuild();
     }
     public void Rebuild()
     {
@@ -129,7 +132,7 @@ public sealed partial class BoardSurface : FrameworkElement
     public void Fit(bool selected=false)
     {
         var b=selected?Bounds(B.Cards.Where(c=>Selected.Contains(c.Id))):ContentBounds;
-        if(b.HasValue)Cam.Fit(b.Value.Pad(32),ActualWidth,ActualHeight);else{Cam.X=-40;Cam.Y=-40;Cam.Zoom=1;Cam.Initialized=true;}
+        if(b.HasValue)Cam.Fit(IncludeLinkBounds(b.Value,selected?Selected:null).Pad(32),ActualWidth,ActualHeight);else{Cam.X=-40;Cam.Y=-40;Cam.Zoom=1;Cam.Initialized=true;}
         CameraUpdated();
     }
     public void Zoom(double factor)=>ZoomAt(new(ActualWidth/2,ActualHeight/2),factor);
@@ -143,15 +146,16 @@ public sealed partial class BoardSurface : FrameworkElement
         StopFit();
         var members=graph.WithMembers([group.Id]);
         var area=Bounds(B.Cards.Where(c=>members.Contains(c.Id)&&IsCardVisible(c)))??group.Bounds;
+        area=IncludeLinkBounds(area,members);
         var dest=new Camera();dest.Fit(area.Pad(32),ActualWidth,ActualHeight);
         var start=Viewport.Center;var zoom=Cam.Zoom;
         var clock=System.Diagnostics.Stopwatch.StartNew();
         fitTimer=new DispatcherTimer(DispatcherPriority.Render){Interval=TimeSpan.FromMilliseconds(16)};
         fitTimer.Tick+=(_,_)=>{
             var time=Math.Min(1,clock.Elapsed.TotalMilliseconds/280);
-            var ease=1-Math.Pow(1-time,3);
+            var ease=time*time*(3-2*time);
             var center=start+(area.Center-start)*ease;
-            Cam.Zoom=zoom*Math.Pow(dest.Zoom/zoom,ease);
+            Cam.Zoom=time==1?dest.Zoom:zoom*Math.Pow(dest.Zoom/zoom,ease);
             Cam.X=center.X-ActualWidth/(2*Cam.Zoom);Cam.Y=center.Y-ActualHeight/(2*Cam.Zoom);
             if(time==1)CameraUpdated();else {InvalidateVisual();CameraChanged?.Invoke();}
         };
@@ -163,7 +167,6 @@ public sealed partial class BoardSurface : FrameworkElement
     private static Point Pt(Vec v)=>new(v.X,v.Y);
     private static Rect RectOf(Box b)=>new(b.X,b.Y,b.W,b.H);
     private static Pen PenOf(Brush b,double n){var p=new Pen(b,n){StartLineCap=PenLineCap.Round,EndLineCap=PenLineCap.Round};return p;}
-    private static Box LinkBounds(ThreadLink t,Vec a,Vec b)=>Box.From(a,b).Pad(Math.Max(120,Math.Abs(t.Sag)+32));
     private static (Vec C1,Vec C2) Handles(ThreadLink t,Vec a,Vec b)
     {
         var delta=b-a;
@@ -236,12 +239,15 @@ public sealed partial class BoardSurface : FrameworkElement
     {
         base.OnRender(dc);dc.DrawRectangle(Theme.Get("CanvasPaper"),null,new Rect(0,0,ActualWidth,ActualHeight));
         if(Vm==null||ActualWidth<1||ActualHeight<1)return;
+        pdfPreviews.BeginFrame();
         dc.PushTransform(new MatrixTransform(Cam.Zoom,0,0,Cam.Zoom,-Cam.X*Cam.Zoom,-Cam.Y*Cam.Zoom));
         var view=Viewport;var paper=RectOf(view);
-        if(Vm.State.Settings.Theme==Appearance.Cork)dc.DrawRectangle(Theme.CorkGrain,null,paper);
+        if(Vm.State.Settings.Theme==Appearance.Cork && Cam.Zoom>=.08)dc.DrawRectangle(Theme.CorkGrain,null,paper);
         if(Vm.State.Settings.Grid)
         {
-            double step=Cam.Zoom<.4?80:24;var dots=new DrawingGroup();
+            double step=Cam.Zoom<.4?80:24;
+            while(step*Cam.Zoom<6)step*=4;
+            var dots=new DrawingGroup();
             using(var d=dots.Open())d.DrawEllipse(Theme.Get("Dot"),null,new Point(1.5,1.5),1.05/Cam.Zoom,1.05/Cam.Zoom);
             var tile=new DrawingBrush(dots){TileMode=TileMode.Tile,Stretch=Stretch.None,ViewboxUnits=BrushMappingMode.Absolute,Viewbox=new Rect(0,0,step,step),ViewportUnits=BrushMappingMode.Absolute,Viewport=new Rect(0,0,step,step)};
             dc.DrawRectangle(tile,null,paper);
@@ -253,8 +259,7 @@ public sealed partial class BoardSurface : FrameworkElement
         foreach(var c in visible.Where(c=>c.Kind!=CardKind.Group||c.Collapsed).OrderBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,c);
         if(pending is Endpoint e && graph.Items.TryGetValue(e.CardId,out var start))
         {
-            var a=start.Bounds.Center;var pin=start.Pins.FirstOrDefault(p=>p.Id==e.PinId);if(pin!=null)a=new(start.X+pin.U*start.Width,start.Y+pin.V*start.Height);
-            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),Curve(NewLine(),a,pointer));
+            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),PreviewLine(e,start));
         }
         if(gesture=="marquee")dc.DrawRectangle(Theme.Alpha("#AE4657",.10),PenOf(Theme.Get("Accent"),1/Cam.Zoom),RectOf(Box.From(startWorld,pointer)));
         if(guideX is double x)dc.DrawLine(PenOf(Theme.Get("Accent"),1/Cam.Zoom),new(x,view.Y),new(x,view.Bottom));
@@ -271,7 +276,7 @@ public sealed partial class BoardSurface : FrameworkElement
         var faint=Dim(graph.Items[t.From.CardId])&&Dim(graph.Items[t.To.CardId]);dc.PushOpacity(faint?.17:Math.Clamp(t.Opacity,.05,1));
         var pen=PenOf(Theme.Brush(t.Color),Math.Clamp(t.Thickness,.5,16));
         if(t.Pattern!=StringPattern.Solid)pen.DashStyle=t.Pattern==StringPattern.Dashed?DashStyles.Dash:DashStyles.Dot;
-        var line=Curve(t,a,b);if(!exporting && SelectedThread?.Id==t.Id)dc.DrawGeometry(null,PenOf(Theme.Alpha(t.Color,.22),pen.Thickness+8),line);
+        var line=Route(t,a,b);if(!exporting && SelectedThread?.Id==t.Id)dc.DrawGeometry(null,PenOf(Theme.Alpha(t.Color,.22),pen.Thickness+8),line);
         if(t.Shape==StringShape.Yarn)dc.DrawGeometry(null,PenOf(Theme.Alpha("#3C2026",.15),pen.Thickness+1.5),line);
         dc.DrawGeometry(null,pen,line);
         if(t.Direction==Direction.Undirected && t.Label.Length==0){dc.Pop();return;}
@@ -321,14 +326,25 @@ public sealed partial class BoardSurface : FrameworkElement
             if(c.Kind is CardKind.Slide or CardKind.Image || (c.Kind==CardKind.Pdf && c.Thumbnail!=null))
             {
                 var preview=new Rect(r.X+1,r.Y+1,r.Width-2,Math.Max(8,r.Height-37));
-                dc.PushClip(new RectangleGeometry(preview,6,6));dc.DrawRectangle(Theme.Get("Rail"),null,preview);
+                var pdf=PdfView.From(c);
+                var radius=pdf.HasValue?0:6;
+                dc.PushClip(new RectangleGeometry(preview,radius,radius));dc.DrawRectangle(Theme.Get("Rail"),null,preview);
                 var image=exporting && c.Kind==CardKind.Slide && c.Asset!=null && File.Exists(Vm.Vault.Resolve(c.Asset))
                     ? Images.Read(Vm.Vault.Resolve(c.Asset),Math.Clamp((int)(c.Width*exportScale),64,1800))
-                    : images.Get(c.Thumbnail??c.Asset);
+                    : images.Get(c.Thumbnail??c.Asset,pdf.HasValue && c.Thumbnail!=null);
                 if(image!=null)
                 {
-                    var scale=Math.Min(preview.Width/image.PixelWidth,preview.Height/image.PixelHeight);var w=image.PixelWidth*scale;var h=image.PixelHeight*scale;
-                    dc.DrawImage(image,new Rect(preview.X+(preview.Width-w)/2,preview.Y+(preview.Height-h)/2,w,h));
+                    var fit=Images.Fit(preview,pdf?.ImportedAspect??(double)image.PixelWidth/image.PixelHeight);
+                    if(pdf is PdfView page)
+                    {
+                        if(exporting)
+                        {
+                            var width=(int)Math.Clamp(Math.Ceiling(fit.Width*exportScale),1,6500);
+                            if(width>image.PixelWidth)image=page.Render(Vm.Vault,width)??image;
+                        }
+                        else image=pdfPreviews.Get(page,image,fit.Width*Cam.Zoom*VisualTreeHelper.GetDpi(this).DpiScaleX);
+                    }
+                    dc.DrawImage(image,fit);
                 }
                 else Text(dc,"Preview unavailable",new(r.X+14,r.Y+14),13,muted,preview.Width-22);
                 dc.Pop();dc.DrawLine(PenOf(border,1),new(r.X,r.Bottom-36),new(r.Right,r.Bottom-36));
@@ -344,9 +360,10 @@ public sealed partial class BoardSurface : FrameworkElement
                 var top=Math.Max(42,20+size*1.45);
                 Text(dc,c.Body,new(r.X+15,r.Y+top),c.TextSize,noteInk,r.Width-30,r.Height-top-4,false,"Georgia");
             }
+            else if(c.Kind==CardKind.Text)DrawTextCard(dc,c);
             else
             {
-                var tag=c.Kind switch{CardKind.Portal=>"↗   LINKED BOARD",CardKind.Group=>"▦   COLLAPSED GROUP",CardKind.Pdf=>"PDF   DOCUMENT",CardKind.Link=>"↗   WEB LINK",CardKind.File=>"▤   ATTACHMENT",_=>"¶   TEXT CARD"};
+                var tag=c.Kind switch{CardKind.Portal=>"↗   LINKED BOARD",CardKind.Group=>"▦   COLLAPSED GROUP",CardKind.Pdf=>"PDF   DOCUMENT",CardKind.Link=>"↗   WEB LINK",_=>"▤   ATTACHMENT"};
                 dc.DrawRoundedRectangle(Theme.Brush(c.Color),null,new Rect(r.X+1,r.Y+9,3,r.Height-18),2,2);
                 Text(dc,tag,new(r.X+16,r.Y+10),10,Theme.Get("Accent"),r.Width-28,16,true);
                 double previewWidth=0;

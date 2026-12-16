@@ -26,28 +26,75 @@ public partial class MainWindow
     private void ShowGroups()
     {
         GroupPanel.Children.Clear();
-        var groups=vm.Board.Cards.Where(c=>c.Kind==CardKind.Group).ToLookup(c=>c.GroupId);
+        var byId=vm.Board.Cards.Where(c=>c.Kind==CardKind.Group).ToDictionary(c=>c.Id);
+        var groups=byId.Values.ToLookup(c=>c.GroupId);
+        GroupCount.Text=byId.Count.ToString();
         void Add(Guid? parent,int depth)
         {
             foreach(var group in groups[parent])
             {
-                var button=RailButton(group.Title,group.Collapsed?"⊞":"▢");
-                button.Margin=new(Math.Min(42,depth*12),1,1,1);
-                button.Click+=(_,_)=>{
-                    if(OutlinePanel.IsVisible)ToggleOutline();
-                    SetTool(BoardTool.Hand);Surface.FocusCard(group);ShowTags();
-                };
+                var button=RailButton(group.Title,group.Collapsed?"⊞":depth==0?"▢":"↳");
+                button.Margin=new(Math.Min(48,depth*12),1,1,1);
+                button.Tag=group.Id;
+                button.ToolTip=group.Title+"\nClick to fit or drag onto another group to nest.";
+                button.Click+=(_,_)=>GoToGroup(group);
                 button.MouseRightButtonUp+=(_,e)=>{
-                    if(OutlinePanel.IsVisible)ToggleOutline();
-                    SetTool(BoardTool.Hand);Surface.FocusCard(group);ShowTags();
+                    GoToGroup(group);
                     CanvasContext(group.Bounds.Center);e.Handled=true;
                 };
+                EnableGroupDrop(button,group,byId);
                 GroupPanel.Children.Add(button);
                 Add(group.Id,depth+1);
             }
         }
         Add(null,0);
+        HighlightSelectedGroups();
         if(GroupPanel.Children.Count==0)GroupPanel.Children.Add(new TextBlock{Text="No groups on this board",TextWrapping=TextWrapping.Wrap,FontSize=12,Foreground=Theme.Get("Muted"),Margin=new(4,2,0,0)});
+    }
+    private void GoToGroup(Card group)
+    {
+        SetTool(BoardTool.Hand);
+        Surface.FocusCard(group);ShowTags();
+    }
+    private void HighlightSelectedGroups()
+    {
+        foreach(var button in GroupPanel.Children.OfType<Button>())
+            button.Background=button.Tag is Guid id && Surface.Selected.Contains(id)?Theme.Get("Wash"):Brushes.Transparent;
+    }
+    private void EnableGroupDrop(Button button,Card group,IReadOnlyDictionary<Guid,Card> byId)
+    {
+        const string format="Mastermind.Group";
+        Point? origin=null;
+        button.AllowDrop=true;
+        button.PreviewMouseLeftButtonDown+=(_,e)=>origin=e.GetPosition(button);
+        button.PreviewMouseLeftButtonUp+=(_,_)=>origin=null;
+        button.PreviewMouseMove+=(_,e)=>{
+            if(origin is not Point start || e.LeftButton!=MouseButtonState.Pressed || !button.IsMouseCaptured)return;
+            var delta=e.GetPosition(button)-start;
+            if(Math.Abs(delta.X)<SystemParameters.MinimumHorizontalDragDistance && Math.Abs(delta.Y)<SystemParameters.MinimumVerticalDragDistance)return;
+            origin=null;button.ReleaseMouseCapture();
+            DragDrop.DoDragDrop(button,new DataObject(format,group.Id.ToString()),DragDropEffects.Move);
+        };
+        Card? Source(DragEventArgs e)
+        {
+            if(!Guid.TryParse(e.Data.GetData(format) as string,out var id) || id==group.Id)return null;
+            if(!byId.TryGetValue(id,out var source))return null;
+            for(var parent=group.GroupId;parent.HasValue;parent=byId[parent.Value].GroupId)
+                if(parent==id)return null;
+            return source;
+        }
+        button.DragOver+=(_,e)=>{
+            var valid=Source(e)!=null;
+            button.BorderBrush=valid?Theme.Get("Accent"):Brushes.Transparent;
+            e.Effects=valid?DragDropEffects.Move:DragDropEffects.None;e.Handled=true;
+        };
+        button.DragLeave+=(_,_)=>button.ClearValue(BorderBrushProperty);
+        button.Drop+=(_,e)=>{
+            button.ClearValue(BorderBrushProperty);e.Handled=true;
+            if(Source(e) is not Card child)return;
+            vm.Edit("Nest group",w=>new BoardGraph(w.Board).AssignParent(child,group.Id));
+            GoToGroup(group);
+        };
     }
     private void RefreshTree()
     {
@@ -173,7 +220,8 @@ public partial class MainWindow
         if(tag is Node {Board:not null} node){Navigate(node.Id);return;}
         if(tag is not ValueTuple<Guid,Guid> entry)return;
         Navigate(entry.Item1);Surface.Select([entry.Item2]);
-        if(Surface.Primary is Card card)OpenCard(card);
+        if(Surface.Primary is {Kind:CardKind.Group} group)GoToGroup(group);
+        else if(Surface.Primary is Card card)OpenCard(card);
     }
     private void RenameOutlineItem()
     {
@@ -211,7 +259,11 @@ public partial class MainWindow
             var row=(TreeViewItem)parent;row.IsSelected=true;row.BringIntoView();row.Focus();return;
         }
         Navigate(match.Board);
-        if(match.Card is Guid id)Surface.FocusCard(vm.Board.Cards.First(c=>c.Id==id));
+        if(match.Card is Guid id)
+        {
+            var card=vm.Board.Cards.First(c=>c.Id==id);
+            if(card.Kind==CardKind.Group)GoToGroup(card);else Surface.FocusCard(card);
+        }
     }
     private sealed record SearchMatch(string Label,Guid Board,Guid? Card);
     private async Task Settings()

@@ -16,6 +16,7 @@ public sealed partial class BoardSurface
     private Box startBounds;
     private bool dragged;
     private Guid? clickedGroup;
+    public event Action<Card>? NumberEditRequested;
     private Vec Screen(MouseEventArgs e){var p=e.GetPosition(this);return new(p.X,p.Y);}
     private Card? Hit(Vec world,bool groupsOnly=false)
     {
@@ -27,7 +28,7 @@ public sealed partial class BoardSurface
     private ThreadLink? HitThread(Vec world)
     {
         var threshold=8/Cam.Zoom;
-        return threads.Query(new Box(world.X-threshold,world.Y-threshold,threshold*2,threshold*2)).LastOrDefault(t=>graph.TryLine(t,out var a,out var b)&&Curve(t,a,b).StrokeContains(PenOf(Brushes.Black,threshold*2),Pt(world)));
+        return threads.Query(new Box(world.X-threshold,world.Y-threshold,threshold*2,threshold*2)).LastOrDefault(t=>graph.TryLine(t,out var a,out var b)&&Route(t,a,b).StrokeContains(PenOf(Brushes.Black,threshold*2),Pt(world)));
     }
     private ThreadLink NewLine()
     {
@@ -160,11 +161,15 @@ public sealed partial class BoardSurface
         }
         if(mode=="move" && !dragged && target!=null && Selected.Count>1 && (Keyboard.Modifiers&(ModifierKeys.Control|ModifierKeys.Shift))==0)
             Select([target.Id]);
+        if(mode=="resize" && dragged && target?.GroupId!=null)graph.Enclose(target);
         var focus=mode=="move" && !dragged && Selected.Count==1 && target?.Kind==CardKind.Group?target:null;
+        var editNumber=mode=="move" && !dragged && Selected.Count==1 && target?.Kind==CardKind.NumberBubble
+            && Keyboard.Modifiers==ModifierKeys.None?target:null;
         var old=before;EndGesture();if(old!=null && dragged)Vm.History.Commit(mode,old);else InvalidateVisual();
         if(mode=="pan" && !dragged && Tool==BoardTool.Hand && e.ChangedButton==MouseButton.Left)Select([]);
         if(Tool==BoardTool.Select && mode!="pan")SetTool(BoardTool.Hand);
         if(focus!=null){clickedGroup=focus.Id;FitGroup(focus);}
+        if(editNumber!=null)NumberEditRequested?.Invoke(editNumber);
     }
     private void EndGesture(){gesture="";before=null;moving.Clear();guideX=guideY=null;target=null;dragPin=null;if(IsMouseCaptured)ReleaseMouseCapture();Cursor=Tool==BoardTool.Hand?Cursors.Hand:Tool==BoardTool.Select?Cursors.Arrow:Cursors.Cross;}
     public void CancelGesture()

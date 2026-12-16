@@ -24,8 +24,12 @@ public partial class MainWindow:Window
         Width=Math.Min(Width,SystemParameters.WorkArea.Width);Height=Math.Min(Height,SystemParameters.WorkArea.Height);
         if(Width<1110){LeftCol.Width=new(167);RightCol.Width=new(202);}if(Width<900)RightCol.Width=new(0);
         Surface.Attach(vm);Map.Attach(Surface);
-        Surface.SelectionChanged+=ShowInspector;Surface.CameraChanged+=()=>ZoomLabel.Text=$"{vm.Board.Camera.Zoom:P0}".Replace(" ","");
+        Surface.SelectionChanged+=ShowInspector;Surface.CameraChanged+=UpdateZoomLabel;
+        Surface.SelectionChanged+=HighlightSelectedGroups;
         Surface.Activated+=OpenCard;Surface.MenuRequested+=CanvasContext;Surface.Hint+=Notice;
+        Surface.NumberEditRequested+=BeginNumberEdit;
+        Surface.CameraChanged+=PositionNumberEditor;
+        Surface.SizeChanged+=(_,_)=>PositionNumberEditor();
         Surface.ToolChanged+=UpdateTools;
         vm.SceneChanged+=UpdateChrome;vm.SaveError+=Report;
         noticeTimer.Tick+=(_,_)=>{noticeTimer.Stop();NoticeBox.Visibility=Visibility.Collapsed;};
@@ -44,6 +48,7 @@ public partial class MainWindow:Window
     {
         if(closing)return;e.Cancel=true;
         if(busy){Notice("Finish or cancel the current operation before closing.");return;}
+        if(!EndNumberEdit(true)){BubbleEditor.Focus();return;}
         try{await vm.FlushAsync();}
         catch(Exception ex)
         {
@@ -58,6 +63,11 @@ public partial class MainWindow:Window
         }
         closing=true;watcher.Stop();_ = Dispatcher.BeginInvoke(Close);
     }
+    private void UpdateZoomLabel()
+    {
+        var percent=vm.Board.Camera.Zoom*100;
+        ZoomLabel.Text=percent<1?$"{percent:0.0}%":$"{percent:0}%";
+    }
     private void UpdateChrome()
     {
         Theme.Apply(vm.State.Settings.Theme);
@@ -66,7 +76,7 @@ public partial class MainWindow:Window
         if(Recent.FirstOrDefault()!=vm.State.ActiveBoard){Recent.Remove(vm.State.ActiveBoard);Recent.Insert(0,vm.State.ActiveBoard);}
         Recent.RemoveAll(id=>vm.State.Nodes.All(n=>n.Id!=id || n.Board==null));if(Recent.Count>32)Recent.RemoveRange(32,Recent.Count-32);
         RefreshTree();ShowTags();RefreshOutline();ShowInspector();UndoButton.IsEnabled=vm.History.CanUndo;RedoButton.IsEnabled=vm.History.CanRedo;
-        ZoomLabel.Text=$"{vm.Board.Camera.Zoom*100:0}%";Title=vm.BoardName+" — Mastermind";
+        UpdateZoomLabel();Title=vm.BoardName+" — Mastermind";
     }
     internal void Navigate(Guid id,bool remember=true)
     {
@@ -96,8 +106,9 @@ public partial class MainWindow:Window
                 case "newnode":Menu(anchor,[("Project","newproject"),("Folder","newfolder"),("Board","newboard")]);break;
                 case "newproject":case "newfolder":case "newboard":NewNode(id);break;
                 case "rename":RenameNode();break;case "dupnode":vm.Edit("Duplicate branch",s=>WorkspaceOps.DuplicateBranch(s,CurrentNode));break;case "delnode":DeleteNode();break;
-                case "elements":Menu(anchor,[("Text Card","text"),("Number Bubble","bubble"),("Sticky Note","sticky"),("Web Link","link"),("Board Portal","portal"),("Pin","pin")]);break;
+                case "elements":Menu(anchor,[("Text Card","text"),("Number Bubble","bubble"),("Sticky Note","sticky"),("Web Link","link"),("Board Portal","portal"),("Pin","pin"),("Attach Files…","attachment")]);break;
                 case "bubble":SetTool(BoardTool.NumberBubble);break;
+                case "editnumber":if(Surface.Primary is {Kind:CardKind.NumberBubble} bubble)BeginNumberEdit(bubble);break;
                 case "resetbubble":vm.Edit("Reset numbering",w=>w.Board.NextBubble=1);Notice("The next bubble will be 1.");break;
                 case "connection":ShowConnections(anchor);break;
                 case "properties":if(Surface.Primary is Card obj)EditProperties(obj);break;
@@ -194,12 +205,22 @@ public partial class MainWindow:Window
         if(card.Page!=null)actions.Insert(0,("Slice…","slice"));
         actions.Insert(0,card.Kind switch{CardKind.Sticky or CardKind.Text=>("Edit","edittext"),CardKind.NumberBubble=>("Reset","resetbubble"),
             CardKind.Slide=>("View Slide","inspect"),CardKind.File or CardKind.Pdf or CardKind.Image=>("Open File","inspect"),_=>("Open","inspect")});
+        if(card.Kind==CardKind.NumberBubble)actions.Insert(0,("Edit Number","editnumber"));
         Menu(null,actions);
     }
     private async void WindowKeys(object sender,KeyEventArgs e)
     {
         if(busy)return;var ctrl=Keyboard.Modifiers.HasFlag(ModifierKeys.Control);var alt=Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
         var key=e.Key==Key.System?e.SystemKey:e.Key;
+        if(BubbleEditor.IsKeyboardFocusWithin)
+        {
+            if(key is Key.Enter or Key.Escape)
+            {
+                e.Handled=true;
+                if(EndNumberEdit(key==Key.Enter))Surface.Focus();
+            }
+            return;
+        }
         if(TitleEditor.IsKeyboardFocusWithin)
         {
             if(key is Key.Enter or Key.Escape){e.Handled=true;EndRename(key==Key.Enter);Surface.Focus();}
@@ -207,6 +228,7 @@ public partial class MainWindow:Window
         }
         if(key==Key.Escape){Surface.CancelGesture();Surface.Isolate(0);SetTool(BoardTool.Hand);e.Handled=true;return;}
         if(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or ComboBox)return;
+        if(key==Key.Enter && Keyboard.FocusedElement is Button)return;
         if(key==Key.F6)
         {
             if(Surface.IsKeyboardFocusWithin || OutlineTree.IsKeyboardFocusWithin)NavTree.Focus();

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 · December 15, 2026
+
+- The Groups sidebar lists nested groups even under collapsed parents. Click a name to reveal and fit the group, or drag its name onto another group to nest it.
+- Elements now supports multiple file attachments. PDF pages fit their containers and render again from the source when zoomed in.
+- Strings, curves, brackets and braces connect at the bottom center of slides and groups. Arrows retain their pin and edge positions.
+- Click a number bubble to edit its value. Text cards scale their contents down to fit the available space.
+- Corporate uses a warm gray canvas. Green indicates editable fields and brown distinguishes static information.
+
 ## 0.2.0 · December 15, 2026
 
 - Added document pages, Word comments, horizontal slicing with undo, and native, PDF and Word board exports.

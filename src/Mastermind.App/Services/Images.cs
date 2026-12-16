@@ -6,6 +6,12 @@ namespace Mastermind.App;
 
 public static class Images
 {
+    internal static Rect Fit(Rect bounds,double aspect)
+    {
+        var width=Math.Min(bounds.Width,bounds.Height*aspect);
+        var height=width/aspect;
+        return new(bounds.X+(bounds.Width-width)/2,bounds.Y+(bounds.Height-height)/2,width,height);
+    }
     internal static string StorePng(BitmapSource bitmap,IAssetVault vault)
     {
         using var bytes=new MemoryStream();
@@ -51,12 +57,12 @@ public sealed class ImageCache(IAssetVault vault)
         foreach(var pair in cache.Where(p=>p.Value.Value==null).ToArray())
         {recent.Remove(pair.Value.Node);cache.Remove(pair.Key);}
     }
-    public BitmapSource? Get(string? key)
+    public BitmapSource? Get(string? key,bool originalPixels=false)
     {
         if(key==null)return null;
         if(cache.TryGetValue(key,out var existing)){recent.Remove(existing.Node);recent.AddFirst(existing.Node);return existing.Value;}
         BitmapSource? image=null;
-        try {image=Images.Read(vault.Resolve(key),520);}
+        try {image=Images.Read(vault.Resolve(key),originalPixels?0:520);}
         catch(Exception ex) when(ex is IOException or NotSupportedException or System.Runtime.InteropServices.COMException or FileFormatException or ArgumentException){ }
         cache[key]=(image,recent.AddFirst(key));
         if(recent.Count>96){cache.Remove(recent.Last!.Value);recent.RemoveLast();}

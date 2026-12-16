@@ -55,7 +55,7 @@ public partial class MainWindow
             }
             else foreach(var card in cards)
             {
-                graph.SetGroup(card,parent);graph.Enclose(card);
+                graph.AssignParent(card,parent);
             }
             foreach(var link in board.Threads.Where(t=>selection.Contains(t.Id)))
             {link.OverrideGroup=true;link.GroupId=parent;}

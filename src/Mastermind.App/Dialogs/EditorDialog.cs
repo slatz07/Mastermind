@@ -25,7 +25,7 @@ internal sealed class EditorDialog:Window
         root.Children.Add(new ScrollViewer{Content=Fields,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=Math.Max(300,SystemParameters.WorkArea.Height-240)});
         error.Foreground=Theme.Get("Accent");
     }
-    public static TextBlock Caption(string name)=>new(){Text=name,FontSize=11,FontWeight=FontWeights.SemiBold,Foreground=Theme.Get("Muted"),Margin=new(0,12,0,4),TextWrapping=TextWrapping.Wrap};
+    public static TextBlock Caption(string name)=>new(){Text=name,FontSize=11,FontWeight=FontWeights.SemiBold,Foreground=Theme.Get("StaticInk"),Margin=new(0,12,0,4),TextWrapping=TextWrapping.Wrap};
     public static TextBox Input(string value,bool multi=false)=>new(){Text=value,AcceptsReturn=multi,TextWrapping=multi?TextWrapping.Wrap:TextWrapping.NoWrap,MinHeight=multi?72:31,VerticalScrollBarVisibility=multi?ScrollBarVisibility.Auto:ScrollBarVisibility.Hidden};
     public TextBox TextField(string label,string value="",bool multi=false,bool required=false)
     {
@@ -60,7 +60,7 @@ internal sealed class EditorDialog:Window
         Fields.Children.Add(Caption(label));var combo=new ComboBox{ItemsSource=items.ToArray(),MinHeight=30,SelectedItem=selected};Fields.Children.Add(combo);
         System.Windows.Automation.AutomationProperties.SetName(combo,label);return combo;
     }
-    public CheckBox Check(string label,bool value){var c=new CheckBox{Content=label,IsChecked=value,Foreground=Theme.Get("Ink"),Margin=new(0,10,0,2)};Fields.Children.Add(c);return c;}
+    public CheckBox Check(string label,bool value){var c=new CheckBox{Content=label,IsChecked=value,Margin=new(0,10,0,2)};Fields.Children.Add(c);return c;}
     public void Validate(Func<string?> check)=>validators.Add(check);
     public bool Ask(string confirm="Save")
     {

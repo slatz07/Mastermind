@@ -54,14 +54,23 @@ public static class Theme
         {
             Appearance.Midnight=>["#FFFFFF","#E1D8DD","#292427","#241F22","#201D20","#75666E","#593443","#FFB2C1","#A03750","#53464C"],
             Appearance.Blackboard=>["#FFFFFF","#CCE9DC","#143E34","#10362D","#0C3027","#619584","#215F50","#FFE393","#14604D","#396456"],
-            Appearance.Corporate=>["#142238","#43536A","#FFFFFF","#F4F6FA","#E7EBF0","#A4B1C2","#D9E7FB","#134A99","#144995","#B3BECF"],
+            Appearance.Corporate=>["#212721","#6F4E37","#FFFDF9","#F4F2ED","#EAE8E3","#BCB5A9","#D6E8DF","#1B4332","#1B4332","#C5C0B7"],
             _=>["#2E2929","#706467","#FFFCFA","#F6F2EF",theme==Appearance.Cork?"#D9B68C":"#F7F4EF","#DFD8D4","#F5E5E4","#962C40","#90283E",theme==Appearance.Cork?"#B48B64":"#D3CAC4"]
         };
         var resources=Application.Current.Resources;
-        for(int i=0;i<keys.Length;i++)
+        // On dark surfaces, put the deep color behind light text.
+        var dark=theme is Appearance.Midnight or Appearance.Blackboard;
+        void Set(string key,string color)
         {
-            var brush=Brush(palette[i]);
-            if(resources[keys[i]]!=brush)resources[keys[i]]=brush;
+            var brush=Brush(color);
+            if(resources[key]!=brush)resources[key]=brush;
         }
+        Set("EditableInk",dark?"#FFFFFF":"#1B4332");
+        Set("EditableFill",dark?"#1B4332":"#F1F8F3");
+        Set("EditableEdge",dark?"#78B899":"#1B4332");
+        Set("StaticInk",dark?"#F1D8C1":"#6F4E37");
+        Set("StaticFill",dark?"#6F4E37":"#F8F2EB");
+        Set("StaticEdge",dark?"#D9B497":"#6F4E37");
+        for(int i=0;i<keys.Length;i++)Set(keys[i],palette[i]);
     }
 }

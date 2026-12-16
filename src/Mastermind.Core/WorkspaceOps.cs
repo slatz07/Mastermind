@@ -101,7 +101,7 @@ public static class WorkspaceOps
             if(n.Board is not Board b) continue;
             var items=b.Cards.ToDictionary(c=>c.Id);
             Require(b.NextBubble>=1,"Invalid number bubble counter.");
-            Require(double.IsFinite(b.Camera.X)&&double.IsFinite(b.Camera.Y)&&b.Camera.Zoom is >=.08 and <=6,"Invalid camera.");
+            Require(double.IsFinite(b.Camera.X)&&double.IsFinite(b.Camera.Y)&&b.Camera.Zoom is >=Camera.MinimumZoom and <=6,"Invalid camera.");
             foreach(var c in b.Cards)
             {
                 Require(c.Id!=Guid.Empty && objectIds.Add(c.Id),"Duplicate or empty card identifier.");

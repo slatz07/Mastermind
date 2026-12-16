@@ -64,7 +64,7 @@ public class WorkspaceTests
     [TestMethod] public void NestedGroupsRedirectStringsWithoutChangingTheirEndpoints()
     {
         var w=Workspace.Empty();var a=new Card{X=0};var b=new Card{X=600};var pin=new Pin{U=.25,V=.8};a.Pins.Add(pin);
-        w.Board.Cards.AddRange([a,b]);var edge=new ThreadLink {From=new(a.Id,pin.Id),To=new(b.Id)};w.Board.Threads.Add(edge);
+        w.Board.Cards.AddRange([a,b]);var edge=new ThreadLink {From=new(a.Id,pin.Id),To=new(b.Id),Direction=Direction.Forward};w.Board.Threads.Add(edge);
         var group=BoardGraph.Group(w.Board,[a.Id],"Memory",default);var graph=new BoardGraph(w.Board);
         graph.Move([group.Id,a.Id],new(40,-100));Assert.AreEqual(40,a.X);Assert.AreEqual(-100,a.Y);
         a.Width=400;graph.TryLine(edge,out var anchor,out _);Assert.AreEqual(140,anchor.X);Assert.AreEqual(36,anchor.Y);

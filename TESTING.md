@@ -11,6 +11,8 @@ The core tests use MSTest assertions. The included runner executes the same test
 
 ## Local run on December 15, 2026
 
+The 0.3.0 Windows x64 Release build completed with zero warnings and errors. All 18 core and integration tests, 78 desktop checks including Word, and two PowerPoint checks passed. Twelve software captures of the 1,200-card board took 313 ms on this machine.
+
 The 0.2.0 Windows x64 Release build completed with zero warnings and errors. All 16 core and integration tests, 52 desktop checks including Word, and two PowerPoint checks passed. The desktop run used a separate workspace and rendered the new themes, Midnight settings, the properties and Slice dialogs, and PDF and Word board exports.
 
 ## Earlier run on November 24, 2026
@@ -25,6 +27,9 @@ The packaged executable opened the sample on a fresh workspace and closed normal
 | --- | --- |
 | Import slide count, notes and aspect | Read the included three-slide deck with original source pixels. Import the two-slide editable deck with the paired PDF and inspect two independent colors and 1920 × 1080 dimensions. A wrong page count is rejected. |
 | Pins, strings, movement and grouping | Move overlapping group/member selections once, resize a pinned card, collapse and expand its group, and verify the normalized pin and original string endpoint. |
+| Connections | Sample both orientations of every non-arrow shape between slides and groups, including vertically stacked cards. Verify selectable bottom stems and restoration of arrow pin positions. |
+| Group navigation | Move a remote group with its contents, reject a cycle, reveal a group under a collapsed parent during filtering and isolation, and fit a 25,000-unit-wide group. |
+| Elements | Check number editing, cancellation, undo and numbering. Measure text inside small cards with wrapped titles and long words. Attach two files to an isolated group and undo them together. |
 | Refresh and source identity | Reorder, add and remove slides. Preserve notes, custom titles and graph endpoints. Archive or explicitly accept a reused slide ID. Refresh a partial copy without adding an entire deck or resurrecting a manually removed card. |
 | Hierarchy and history | Reject a parent cycle. Duplicate a nested branch with fresh IDs, open a portal, return with Back, and undo and redo an edit from the toolbar. |
 | Persistence and recovery | Reopen the same graph from SQLite, reject a stale writer, round-trip a portable archive, repair damaged cached bytes, reject a corrupt archive before accepting assets, and check that failed or cancelled imports preserve saved state. |
@@ -32,7 +37,7 @@ The packaged executable opened the sample on a fresh workspace and closed normal
 | Real UI | Open the first-run board, zoom, switch to outline, use the add-note dialog, edit a slide annotation, navigate a portal, open presentation paths and check autosave. |
 | Board tools | Check menu order, connection geometry and orientation, numbering after reset and reload, group isolation, tie removal, inline renaming, text formatting, color synchronization and dark settings. |
 | Documents | Import individual PDF pages and paginated TXT, check selection and open space, then slice text, compare pixel heights and confirm exact Undo, Redo, pin and path recovery. Round-trip board exports and verify isolated portal handling. |
-| PDF evidence | Store a PDF attachment, count its pages and render a 504-pixel-wide first-page thumbnail. |
+| PDF rendering | Check the thumbnail and detailed preview of a PDF attachment. Resize and zoom the viewer, measure scroll extents, render a nested slice at double resolution and confirm older slices retain their saved crop. |
 | Large boards | Query a spatial index with 10,000 items. Pan a real canvas containing 1,200 cards and 1,199 strings through twelve software-captured frames. The harness reports elapsed time for the current machine. |
 | Package | The ZIP script checks for the app, native dependencies, documentation, sources and samples. For the local release, also extract the ZIP and launch the executable against a new workspace. |
 

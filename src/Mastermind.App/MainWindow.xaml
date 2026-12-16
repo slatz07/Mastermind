@@ -24,7 +24,10 @@
         <DockPanel Margin="4,0,0,8"><TextBlock Text="WORKSPACE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center"/><Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="＋" Tag="newnode" Click="Act" Padding="7,2" ToolTip="Add a project, folder or board"/></DockPanel>
         <TreeView x:Name="NavTree" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItemChanged="TreeSelection" AllowDrop="True" PreviewMouseLeftButtonDown="TreeDown" PreviewMouseMove="TreeMove" Drop="TreeDrop"/>
         <Border Height="1" Background="{DynamicResource Line}" Margin="4,20,4,16"/>
-        <TextBlock Text="GROUPS" Style="{StaticResource Eyebrow}" Margin="4,0,0,7"/>
+        <DockPanel Margin="4,0,4,7">
+          <TextBlock x:Name="GroupCount" DockPanel.Dock="Right" Style="{StaticResource Eyebrow}"/>
+          <TextBlock Text="GROUPS" Style="{StaticResource Eyebrow}" ToolTip="Click a group to fit it in view. Drag its name onto another group to nest it."/>
+        </DockPanel>
         <StackPanel x:Name="GroupPanel"/>
         <TextBlock Text="TAGS" Style="{StaticResource Eyebrow}" Margin="4,20,0,9"/>
         <StackPanel x:Name="TagPanel"/><TextBlock Text="RECENT BOARDS" Style="{StaticResource Eyebrow}" Margin="4,26,0,7"/><StackPanel x:Name="RecentPanel"/>
@@ -55,7 +58,7 @@
         <Button Content="Select" Tag="select" Click="Act" ToolTip="Select an area or move cards (V)"/>
         <Button Content="String" Tag="string" Click="Act" ToolTip="Connect two cards or pins (C)"/>
         <Button Content="Connection ▾" Tag="connection" Click="Act" ToolTip="Connect cards and groups with arrows or shaped lines"/>
-        <Button Content="Elements ▾" Tag="elements" Click="Act" ToolTip="Add cards, bubbles, notes, links, portals or pins"/>
+        <Button Content="Elements ▾" Tag="elements" Click="Act" ToolTip="Add cards, bubbles, notes, links, portals, pins or files"/>
         <Button Content="Group" Tag="group" Click="Act" ToolTip="Group the selection"/>
         <Button Content="Arrange Selected ▾" Tag="arrange" Click="Act" ToolTip="Arrange selected objects or all cards"/>
       </WrapPanel></Border>
@@ -66,6 +69,10 @@
           <app:Minimap x:Name="Map" Width="109" Height="68" ClipToBounds="True" Cursor="Hand" ToolTip="Click or drag to navigate"/>
         </Border>
         <Border x:Name="NoticeBox" IsHitTestVisible="False" Background="{DynamicResource Panel}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="6" Padding="12,6" HorizontalAlignment="Center" VerticalAlignment="Top" Margin="8" Visibility="Collapsed"><TextBlock x:Name="NoticeText" TextWrapping="Wrap"/></Border>
+        <TextBox x:Name="BubbleEditor" Visibility="Collapsed" VerticalAlignment="Top" HorizontalAlignment="Left"
+                 TextAlignment="Center" FontWeight="SemiBold" Padding="5,2" BorderThickness="2"
+                 MaxLength="11" LostKeyboardFocus="BubbleLostFocus" TextChanged="BubbleTextChanged"
+                 AutomationProperties.Name="Number bubble value" ToolTip="Enter saves the number. Escape cancels."/>
       </Grid>
     </Grid>
     <GridSplitter Grid.Column="3" Width="4" HorizontalAlignment="Stretch" Background="{DynamicResource Line}" ResizeBehavior="PreviousAndNext"/>
@@ -77,8 +84,8 @@
   <Border Grid.Row="2" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Background="{DynamicResource Panel}" Padding="8,0"><DockPanel>
     <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
       <Button Content="◧" Tag="left" Click="Act" Padding="6,1" ToolTip="Toggle workspace sidebar"/><Button Content="‹" Tag="back" Click="Act" Padding="6,1" ToolTip="Previous board (Alt+Left)"/><Button Content="›" Tag="forward" Click="Act" Padding="6,1" ToolTip="Next board (Alt+Right)"/>
-      <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0" FontSize="11"/>
-      <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" Margin="8,0" FontSize="11"/>
+      <TextBlock Text="{Binding Status}" Foreground="{DynamicResource StaticInk}" VerticalAlignment="Center" Margin="8,0" FontSize="11"/>
+      <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource StaticInk}" VerticalAlignment="Center" Margin="8,0" FontSize="11"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
       <Button x:Name="OutlineButton" Content="Outline" Tag="outline" Click="Act" Padding="7,1"/>

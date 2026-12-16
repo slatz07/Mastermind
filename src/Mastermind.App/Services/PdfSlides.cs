@@ -9,6 +9,7 @@ namespace Mastermind.App;
 
 public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
 {
+    private const int ImportWidth=1680;
     public string Name => "Selected PDF export";
     public bool Supports(PresentationPackage source) => true;
 
@@ -48,7 +49,7 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
             {
                 cancel.ThrowIfCancellationRequested();
                 progress?.Report($"Rendering page {number} of {count}…");
-                RenderPage(document,number,output,1680,null);
+                RenderPage(document,number,output,ImportWidth,null);
                 receive(number,output);
             }
             return count;
@@ -85,6 +86,23 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
 
     private static void RenderPage(nint document, int number, string output, int width, double? expectedAspect)
     {
+        var pixels=Rasterize(document,number,width,expectedAspect);
+        var encoder=new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(pixels));
+        using var file=File.Create(output);
+        encoder.Save(file);
+    }
+
+    internal static BitmapSource Preview(string file, int number, int width, double top, double bottom, double? importedAspect)
+        =>ReadDocument(file,(document,count)=>{
+            if(number<1 || number>count || !(top>=0 && top<bottom && bottom<=1))
+                throw new InvalidDataException("The PDF page or slice is unavailable.");
+            return Rasterize(document,number,width,null,top,bottom,importedAspect);
+        });
+
+    private static BitmapSource Rasterize(nint document,int number,int width,double? expectedAspect,
+        double top=0,double bottom=1,double? importedAspect=null)
+    {
         var page = Native.FPDF_LoadPage(document, number - 1);
         if (page == 0) throw new InvalidDataException($"PDF page {number} could not be opened.");
         try
@@ -93,21 +111,32 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
             if (!double.IsFinite(aspect) || aspect <= 0) throw new InvalidDataException($"PDF page {number} has invalid dimensions.");
             if (expectedAspect is double expected && Math.Abs(aspect / expected - 1) > .005)
                 throw new InvalidDataException($"PDF page {number} has different proportions from the slide. Choose a slide-sized PDF without handouts or margins.");
-            width = Math.Max(1, (int)Math.Min(width, 8192 * aspect));
-            var height = Math.Clamp((int)Math.Round(width / aspect), 1, 8192);
+            // Slices saved before crop bounds were recorded can only be shown
+            // faithfully from their saved pixels. Check the original import size.
+            if(importedAspect is double saved)
+            {
+                int originalWidth=Math.Max(1,(int)Math.Min(ImportWidth,8192*aspect));
+                int originalHeight=Math.Clamp((int)Math.Round(originalWidth/aspect),1,8192);
+                if(Math.Abs(originalWidth/saved-originalHeight*(bottom-top))>.5)
+                    throw new InvalidDataException("Use the stored image for this legacy slice.");
+            }
+            var regionAspect=aspect/(bottom-top);
+            var limit=Math.Min(8192,Math.Min(8192*regionAspect,Math.Sqrt(16000000*regionAspect)));
+            width=Math.Max(1,(int)Math.Min(width,Math.Min(limit,131072*aspect)));
+            int fullHeight=(int)Math.Clamp(Math.Round(width/aspect),1,131072);
+            int first=(int)Math.Round(top*fullHeight);
+            int height=Math.Clamp((int)Math.Round(bottom*fullHeight)-first,1,8192);
             var bitmap = Native.FPDFBitmap_Create(width, height, 0);
             if (bitmap == 0) throw new IOException("There is insufficient memory for the PDF preview.");
             try
             {
                 Native.FPDFBitmap_FillRect(bitmap, 0, 0, width, height, 0xFFFFFFFF);
-                Native.FPDF_RenderPageBitmap(bitmap, page, 0, 0, width, height, 0, 1);
+                Native.FPDF_RenderPageBitmap(bitmap, page, 0, -first, width, fullHeight, 0, 1);
                 var stride = Native.FPDFBitmap_GetStride(bitmap);
                 var pixels = BitmapSource.Create(width, height, 96, 96, PixelFormats.Bgr32, null,
                     Native.FPDFBitmap_GetBuffer(bitmap), checked(stride * height), stride);
-                var encoder = new PngBitmapEncoder();
-                encoder.Frames.Add(BitmapFrame.Create(pixels));
-                using var file = File.Create(output);
-                encoder.Save(file);
+                pixels.Freeze();
+                return pixels;
             }
             finally { Native.FPDFBitmap_Destroy(bitmap); }
         }

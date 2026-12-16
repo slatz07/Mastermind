@@ -69,7 +69,7 @@ internal static partial class Program
         Act("elements");
         var elements=PresentationSource.CurrentSources.OfType<PresentationSource>().SelectMany(p=>Children<ContextMenu>(p.RootVisual)).First();
         var entries=elements.Items.OfType<MenuItem>().ToArray();
-        Test(entries.Select(m=>m.Header.ToString()).SequenceEqual(["Text Card","Number Bubble","Sticky Note","Web Link","Board Portal","Pin"]),"Elements menu order");
+        Test(entries.Select(m=>m.Header.ToString()).SequenceEqual(["Text Card","Number Bubble","Sticky Note","Web Link","Board Portal","Pin","Attach Files…"]),"Elements menu offers file attachments after Pin");
         elements.IsOpen=false;
         await Dialog(()=>entries[2].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,entries[2])),d=>{
             var boxes=Children<TextBox>(d).ToArray();boxes[0].Text="Smoke-test note";boxes[1].Text="Created through the editor.";
@@ -92,6 +92,10 @@ internal static partial class Program
         await vm.FlushAsync();Test(new WorkspaceStore(root).Load()!.Board.Cards.Any(c=>c.Title=="Smoke-test note"),"Autosave persists UI edits to SQLite");
         await VerifyPdfImport(vm, root);
         await VerifyBoardFeatures(win,vm,surface,root,Dialog);
+        VerifyConnections();
+        VerifyTextCards(surface);
+        await VerifyPdfClarity(win,vm,surface,root);
+        await VerifyInteractions(win,vm,surface,root);
         var large=Workspace.Empty("Performance check");for(int i=0;i<1200;i++){var c=new Card{Title="Card "+i,Kind=CardKind.Text,X=(i%40)*320,Y=(i/40)*220};large.Board.Cards.Add(c);if(i>0)large.Board.Threads.Add(new(){From=new(large.Board.Cards[i-1].Id),To=new(c.Id)});}
         vm.Replace(large);vm.Board.Camera.Zoom=1;surface.Center(new(1000,600));win.UpdateLayout();
         var measure=Stopwatch.StartNew();for(int i=0;i<12;i++){surface.Pan(18,8);win.UpdateLayout();bitmap.Render(surface);}measure.Stop();

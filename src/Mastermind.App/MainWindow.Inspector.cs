@@ -7,7 +7,7 @@ public partial class MainWindow
 {
     private void InspectorText(string value,double size=12,bool bold=false,bool muted=false)
     {
-        Inspector.Children.Add(new TextBlock{Text=value,FontSize=size,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Foreground=Theme.Get(muted?"Muted":"Ink"),Margin=new(0,2,0,5),TextWrapping=TextWrapping.Wrap});
+        Inspector.Children.Add(new TextBlock{Text=value,FontSize=size,FontWeight=bold?FontWeights.SemiBold:FontWeights.Normal,Foreground=Theme.Get(muted || !bold?"StaticInk":"Ink"),Margin=new(0,2,0,5),TextWrapping=TextWrapping.Wrap});
     }
     private void InspectorSection(string label)
     {
@@ -26,7 +26,11 @@ public partial class MainWindow
         if(Surface.SelectedThread is ThreadLink line)
         {
             InspectorText("STRING",10,true,true);InspectorText(string.IsNullOrWhiteSpace(line.Label)?"Connection":line.Label,21,true);
-            string Name(Endpoint e)=>vm.Board.Cards.First(c=>c.Id==e.CardId).Title+(e.PinId.HasValue?" · pin":"");
+            string Name(Endpoint e)
+            {
+                var card=vm.Board.Cards.First(c=>c.Id==e.CardId);
+                return card.Title+(BoardGraph.BottomAnchored(card,line.Direction)?" · bottom center":e.PinId.HasValue?" · pin":"");
+            }
             InspectorSection("Endpoints");InspectorText(Name(line.From)+"  →  "+Name(line.To));InspectorText(line.Shape+"   ·   "+line.Direction,12,false,true);
             InspectorButton("Edit string…",()=>EditString(line),true);InspectorButton("Delete string…",DeleteSelection);return;
         }
@@ -78,7 +82,11 @@ public partial class MainWindow
             if(Surface.IsolatedGroup!=c.Id)InspectorButton("Isolate Group",()=>Surface.IsolateGroup(c));
             InspectorButton("Edit Ties…",()=>EditTies(c));
         }
-        else if(c.Kind==CardKind.NumberBubble)InspectorButton("Reset numbering",()=>vm.Edit("Reset numbering",w=>w.Board.NextBubble=1));
+        else if(c.Kind==CardKind.NumberBubble)
+        {
+            InspectorButton("Edit Number",()=>BeginNumberEdit(c));
+            InspectorButton("Reset numbering",()=>vm.Edit("Reset numbering",w=>w.Board.NextBubble=1));
+        }
         else if(c.Kind==CardKind.Portal)InspectorButton("Open linked board   ↗",()=>OpenCard(c),true);
         else if(c.Kind is CardKind.Pdf or CardKind.File or CardKind.Image or CardKind.Link)InspectorButton(c.Kind==CardKind.Link?"Open link   ↗":"Open file   ↗",()=>OpenCard(c),true);
         else if(c.Kind is CardKind.Text or CardKind.Sticky)InspectorButton("Edit text…",()=>RichEditor.Edit(this,vm,c));
@@ -95,8 +103,8 @@ public partial class MainWindow
     {
         var isGroup=c.Kind==CardKind.Group;
         var d=new EditorDialog(this,isGroup?"Group properties":"Card properties",width:470);
-        var title=d.TextField(isGroup?"Group name":"Title",c.Title,required:true);
-        if(c.Kind==CardKind.NumberBubble)title.IsReadOnly=true;
+        var title=d.TextField(isGroup?"Group name":c.Kind==CardKind.NumberBubble?"Number":"Title",c.Title,required:true);
+        if(c.Kind==CardKind.NumberBubble)d.Validate(()=>ValidBubbleNumber(title.Text)?null:NumberHint);
         var font=isGroup?d.NumberField("Group name font size",c.TextSize,6,96):null;
         var color=d.ColorPicker(isGroup?"Group color":c.Kind==CardKind.Sticky?"Paper color":"Color",c.Color,isGroup);
         TextBox? opacity=null,border=null,url=null;ComboBox? dest=null;
@@ -121,7 +129,7 @@ public partial class MainWindow
                 c.FontSize=EditorDialog.Number(font);
                 foreach(var child in vm.Board.Cards.Where(x=>x.GroupId==c.Id))graph.Enclose(child);
             }
-            graph.SetGroup(c,((Pick)group.SelectedItem).Id);graph.Enclose(c);
+            graph.AssignParent(c,((Pick)group.SelectedItem).Id);
             if(opacity!=null)c.Opacity=EditorDialog.Number(opacity);if(border!=null)c.BorderColor=border.Text;if(url!=null)c.Link=url.Text.Trim();if(dest?.SelectedItem is Node n)c.TargetBoard=n.Id;
         });
     }

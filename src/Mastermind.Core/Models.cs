@@ -31,6 +31,7 @@ public readonly record struct Box(double X, double Y, double W, double H)
 }
 public sealed class Camera
 {
+    public const double MinimumZoom = .001;
     public double X { get; set; }
     public double Y { get; set; }
     public double Zoom { get; set; } = 1;
@@ -40,7 +41,7 @@ public sealed class Camera
     public void ZoomAt(Vec screen, double factor)
     {
         var anchor = ToWorld(screen);
-        Zoom = Math.Clamp(Zoom * factor, .08, 6);
+        Zoom = Math.Clamp(Zoom * factor, MinimumZoom, 6);
         X = anchor.X - screen.X / Zoom;
         Y = anchor.Y - screen.Y / Zoom;
         Initialized = true;
@@ -48,7 +49,7 @@ public sealed class Camera
     public void Fit(Box bounds, double width, double height)
     {
         if (width < 20 || height < 20) return;
-        Zoom = Math.Clamp(Math.Min(width / Math.Max(1,bounds.W), height / Math.Max(1,bounds.H)), .08, 1.35);
+        Zoom = Math.Clamp(Math.Min(width / Math.Max(1,bounds.W), height / Math.Max(1,bounds.H)), MinimumZoom, 1.35);
         X = bounds.Center.X - width / (2*Zoom);
         Y = bounds.Center.Y - height / (2*Zoom);
         Initialized = true;
@@ -61,7 +62,7 @@ public sealed class Pin
     public double V { get; set; } = .5;
     public string Color { get; set; } = "#B93246";
 }
-public sealed record DocumentPage(string Source, string[] Comments);
+public sealed record DocumentPage(string Source, string[] Comments, double PdfTop=0, double PdfBottom=1);
 public sealed class Card
 {
     public Guid Id { get; set; } = Guid.NewGuid();

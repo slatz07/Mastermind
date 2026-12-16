@@ -23,6 +23,12 @@ internal static class PageSlicer
             int start=edges[i],end=edges[i+1];
             var crop=new CroppedBitmap(bitmap,new Int32Rect(0,start,bitmap.PixelWidth,end-start));
             var part=Codec.Clone(original);
+            if(original.Page.Source.EndsWith(".pdf",StringComparison.OrdinalIgnoreCase))
+            {
+                var page=original.Page;
+                double At(int row)=>page.PdfTop+(page.PdfBottom-page.PdfTop)*row/height;
+                part.Page=page with {PdfTop=At(start),PdfBottom=At(end)};
+            }
             if(i!=0)part.Id=Guid.NewGuid();
             part.Title=original.Title+" · "+(i+1);
             part.Asset=Images.StorePng(crop,vault);part.Thumbnail=Images.StoreThumbnail(crop,vault);

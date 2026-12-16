@@ -27,6 +27,8 @@ To try the PDF route, use **Samples/Recall-cues.pptx** with **Samples/Recall-cue
 
 Choose **Import → Import PDF or DOCX** for one slide per page. DOCX import uses desktop Microsoft Word to paginate a read-only copy. **View Slide** displays the page with its comments alongside it. Choose **Import → Import TXT** for plain text. Long text flows onto additional pages.
 
+PDF pages fit the available space on the board and in **View Slide**. Zooming in renders more detail from the saved PDF. Use **Fit preview** to return to the whole page.
+
 New slides appear in nearby open space. Drag any selected slide to move the entire batch. To split a page, right-click it and choose **Slice**, or use the **Details Dashboard**. Click to place one or more horizontal cuts and click a line again to remove it. Choose **Slice** to make individual slides. **Ctrl+Z** restores the original page, pins, strings and presentation paths in one step.
 
 ## Organize a board
@@ -36,14 +38,16 @@ New slides appear in nearby open space. Drag any selected slide to move the enti
 | Navigate and move | **Hand** is the default. Drag blank space to pan or drag a card to move it. Ctrl-click or Shift-click extends the selection. Choose **Select** to draw a selection rectangle. |
 | Rename a board | Click its title above the toolbar. Press Enter or click away to save. Escape cancels. |
 | Resize or layer | Drag the lower-right handle. Right-click for layer order, duplicate or fit selection. |
-| Connect regions of slides | Choose **Elements → Pin** for each region. Choose **String**, then click the two pins. The **Details Dashboard** edits color, line style, arrows and labels. |
-| Connect slides or groups | In **Connection**, choose **Arrow**, **Curve**, **Bracket** or **Brace / Curly Bracket**, then click both endpoints. Click a shape name for horizontal or open its submenu for either orientation. |
+| Connect regions of slides | Choose **Elements → Pin** for each region. Choose **Connection → Arrow**, then click the two pins. The **Details Dashboard** edits color, line style, arrows and labels. |
+| Connect slides or groups | **String** and the **Curve**, **Bracket** and **Brace / Curly Bracket** options under **Connection** attach at each bottom center. Click a shape name for horizontal or open its submenu for either orientation. Switching back to an arrow restores any saved pin positions. |
 | Follow a relationship | Select a connected card and choose **Isolate connections** for direct neighbors, two levels or the connected cluster. Escape exits. |
 | Move a group | Select cards and choose **Group**. Drag the container to move its members. Drop a card into a group to join it. Alt-drag temporarily disables snapping and membership changes. |
-| Navigate groups | Click a group or its name under **Groups** to fit it in view. Drag a group into another group to nest it. Double-click to collapse or expand. External strings stay attached to the border. |
+| Navigate groups | Click a group on the board or its name under **Groups** to fit it in view. The sidebar also lists hidden groups. Selecting one reveals it and expands its parents. Double-click a group on the board to collapse or expand it. |
+| Nest groups | Drag one group name onto another under **Groups**, drag a group into another on the board, or set the parent in **Edit Properties**. Members move with the group. |
 | Manage group contents | Right-click a group to isolate it, edit properties or choose **Edit Ties**. Uncheck the members filter to find items outside the group. **Remove from group** detaches items. **Cut All Ties** deletes strings owned by the group and its subgroups when you save. Escape exits isolation. |
-| Add elements | Use **Elements** for text cards, number bubbles, sticky notes, web links, portals and pins. Right-click a text card or note to edit text, font size and color. **Reset** on a bubble starts the next number at 1 on that board. |
-| Attach files | Choose **Workspace → Attach image or file** or drop the attachment on the board. Dropping a PDF stores it as one attachment. Use **Import** for individual pages. |
+| Add elements | Use **Elements** for text cards, number bubbles, sticky notes, web links, portals, pins and files. Right-click a text card or note to edit text, font size and color. Text cards shrink their text to fit and restore the chosen size as space allows. |
+| Edit a number | Click a number bubble, type a whole number and press Enter or click away. Escape cancels. Editing one bubble preserves the sequence. Right-click and choose **Reset** to restart the next number at 1 on this board. |
+| Attach files | Choose **Elements → Attach Files…** to select one or more local files. You can also use **Workspace → Attach image or file** or drop files on the board. Attaching a PDF stores one copy with a first-page preview. Use **Import** for individual pages. |
 | Organize the hierarchy | Use the sidebar **+** or a node's context menu for projects, folders and boards. Drag a folder or board onto another node to move it. |
 | Tag and search | Enter comma-separated tags in **Edit properties**. Use `Cognition > Memory` for nested tags. Click one or more tags to highlight matches. Settings can hide unmatched cards. |
 | Use the outline | **Outline** shows the project hierarchy, cards and groups. Double-click or press Enter to open an item. F2 edits the selected item. |

@@ -58,11 +58,12 @@ public partial class MainWindow
         var count=Surface.Selected.Count;if(count==0||!Confirm($"Delete {count} selected object(s), their group members and attached strings?"))return;
         vm.Edit("Delete selection",_=>BoardGraph.Remove(vm.Board,Surface.Selected.ToHashSet()));
     }
-    private async Task AddAttachments(string[]? files=null)
+    internal async Task AddAttachments(string[]? files=null)
     {
-        if(files==null){var dlg=new OpenFileDialog{Title="Attach evidence",Multiselect=true,Filter="All files|*.*"};if(dlg.ShowDialog(this)!=true)return;files=dlg.FileNames;}
+        if(files==null){var dlg=new OpenFileDialog{Title="Attach Files",Multiselect=true,Filter="All files|*.*"};if(dlg.ShowDialog(this)!=true)return;files=dlg.FileNames;}
+        if(files.Length==0)return;
         var p=DropPoint;
-        var list=await ProgressTask("Attaching evidence",async (progress,cancel)=>
+        var list=await ProgressTask("Attaching files",async (progress,cancel)=>
         {
             var added=new List<Card>();
             foreach(var file in files)
@@ -75,7 +76,16 @@ public partial class MainWindow
             }
             return added;
         });
-        vm.Edit("Attach evidence",_=>vm.Board.Cards.AddRange(list));Surface.Select(list.Select(c=>c.Id));
+        var owner=Surface.IsolatedGroup;
+        vm.Edit("Attach files",w=>{
+            w.Board.Cards.AddRange(list);
+            SlideImport.Place(w.Board,list,owner);
+        });
+        if(OutlinePanel.IsVisible)ToggleOutline();
+        if(Surface.Filter.Count>0){Surface.Filter.Clear();Surface.RefreshStyle();ShowTags();}
+        Surface.Select(list.Select(c=>c.Id));
+        if(list.Any(c=>!Surface.Viewport.Contains(c.Bounds.Center)))Surface.Fit(true);
+        Surface.Focus();
     }
     private async void OpenCard(Card c)
     {
@@ -83,6 +93,7 @@ public partial class MainWindow
         {
             if(c.Kind==CardKind.Portal){if(c.TargetBoard is Guid id)Navigate(id);else Notice("The linked board was deleted. Choose a new destination in the Details Dashboard.");}
             else if(c.Kind==CardKind.Group)vm.Edit("Toggle group",_=>c.Collapsed=!c.Collapsed);
+            else if(c.Kind==CardKind.NumberBubble)BeginNumberEdit(c);
             else if(c.Kind==CardKind.Image && (c.Asset==null||!File.Exists(vm.Vault.Resolve(c.Asset))))await Relink(c);
             else if(c.Kind==CardKind.Slide||c.Kind==CardKind.Image)new InspectorWindow(this,vm,c).ShowDialog();
             else if(c.Kind==CardKind.Link){if(WebAddress(c.Link) is Uri u)Process.Start(new ProcessStartInfo(u.AbsoluteUri){UseShellExecute=true});else Notice("Edit the card and enter a valid web address.");}

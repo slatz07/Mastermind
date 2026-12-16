@@ -62,7 +62,8 @@ public sealed class BoardGraph
     {
         foreach(var parent in Parents(member))
         {
-            var margin=member.Bounds.Pad(20);
+            // Reserve space for the expanded group even when only its header is visible.
+            var margin=new Box(member.X,member.Y,member.Width,member.Height).Pad(20);
             var header=Math.Max(24,parent.TextSize*1.5);
             var bounds=Box.Union(new(parent.X,parent.Y,parent.Width,parent.Height),
                 new(margin.X,margin.Y-header,margin.W,margin.H+header));
@@ -78,13 +79,19 @@ public sealed class BoardGraph
         var right = Representative(Items[link.To.CardId]);
         a = left.Bounds.Center; b = right.Bounds.Center;
         if (left.Id == right.Id && (left.Id != link.From.CardId || right.Id != link.To.CardId)) return false;
-        a = Anchor(left,link.From,b);
-        b = Anchor(right,link.To,a);
+        a = Anchor(left,link.From,b,link.Direction);
+        b = Anchor(right,link.To,a,link.Direction);
         return true;
     }
-    private static Vec Anchor(Card card, Endpoint end, Vec other)
+    public static bool BottomAnchored(Card card,Direction direction) =>
+        direction==Direction.Undirected && card.Kind is CardKind.Slide or CardKind.Group;
+
+    public static Vec Anchor(Card card, Endpoint end, Vec other,Direction direction)
     {
         var bounds = card.Bounds;
+        // Keep the original endpoint, including its pin identity, for a later
+        // change of direction or expansion of a collapsed ancestor.
+        if(BottomAnchored(card,direction))return new(bounds.Center.X,bounds.Bottom);
         var pin = card.Id == end.CardId && !card.Collapsed ? card.Pins.Find(p=>p.Id==end.PinId) : null;
         if (pin != null) return new(bounds.X+pin.U*bounds.W,bounds.Y+pin.V*bounds.H);
         var d = other - bounds.Center;
@@ -112,9 +119,34 @@ public sealed class BoardGraph
     }
     public void SetGroup(Card card, Guid? parent)
     {
-        if(parent is Guid p && (!Items.TryGetValue(p,out var group) || group.Kind!=CardKind.Group || WithMembers([card.Id]).Contains(p)))
+        if(parent is Guid p && (!Items.TryGetValue(p,out var group) || group.Kind!=CardKind.Group ||
+            card.Id==p || Parents(group).Any(g=>g.Id==card.Id)))
             throw new InvalidOperationException("Choose a group outside this object's descendants.");
         card.GroupId=parent;
+    }
+    // A sidebar/property assignment has no drop point on the canvas. Keep the
+    // child's layout intact and place it near its siblings, even across a large board.
+    public void AssignParent(Card card,Guid? parent)
+    {
+        var changed=card.GroupId!=parent;
+        SetGroup(card,parent);
+        if(parent is not Guid id)return;
+        if(changed && card.Kind==CardKind.Group)
+        {
+            var container=Items[id];
+            foreach(var ancestor in Parents(card))ancestor.Collapsed=false;
+            if(!container.Bounds.Contains(card.Bounds.Center))
+            {
+                double x=container.X+24, y=container.Y+Math.Max(50,container.TextSize*1.5+24);
+                foreach(var sibling in Items.Values.Where(c=>c.GroupId==id && c!=card).OrderBy(c=>c.Y))
+                {
+                    if(new Box(x,y,card.Width,card.Height).Pad(20).Intersects(sibling.Bounds))
+                        y=sibling.Bounds.Bottom+24;
+                }
+                Move([card.Id],new(x-card.X,y-card.Y));
+            }
+        }
+        Enclose(card);
     }
     public void Move(IEnumerable<Guid> selection, Vec delta)
     {

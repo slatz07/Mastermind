@@ -17,8 +17,7 @@ public sealed partial class BoardSurface
         {
             if(!graph.TryLine(t,out var a,out var b))continue;
             links.Add((t,a,b));
-            var r=Curve(t,a,b).Bounds;
-            bounds=Box.Union(bounds,new Box(r.X,r.Y,r.Width,r.Height).Pad(t.Label.Length==0?10:94));
+            bounds=Box.Union(bounds,LinkBounds(t,a,b));
         }
         bounds=bounds.Pad(32);
         exportScale=Math.Min(3,Math.Min(6500/Math.Max(bounds.W,bounds.H),Math.Sqrt(24000000/(bounds.W*bounds.H))));
