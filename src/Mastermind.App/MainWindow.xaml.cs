@@ -71,7 +71,7 @@ public partial class MainWindow:Window
     private void UpdateChrome()
     {
         Theme.Apply(vm.State.Settings.Theme);
-        if(Surface.Tool!=BoardTool.Hand)Surface.SetTool(BoardTool.Hand);
+        if(Surface.Tool is not (BoardTool.Hand or BoardTool.NumberBubble))Surface.SetTool(BoardTool.Hand);
         UpdateTools();ShowGroups();
         if(Recent.FirstOrDefault()!=vm.State.ActiveBoard){Recent.Remove(vm.State.ActiveBoard);Recent.Insert(0,vm.State.ActiveBoard);}
         Recent.RemoveAll(id=>vm.State.Nodes.All(n=>n.Id!=id || n.Board==null));if(Recent.Count>32)Recent.RemoveRange(32,Recent.Count-32);
@@ -92,6 +92,8 @@ public partial class MainWindow:Window
         if(busy)return;
         try
         {
+            if(Surface.Tool==BoardTool.NumberBubble && id is "text" or "sticky" or "portal" or "link" or "attachment" or "group" or "outline")
+                SetTool(BoardTool.Hand);
             switch(id)
             {
                 case "select":SetTool(BoardTool.Select);break;case "hand":SetTool(BoardTool.Hand);break;case "string":SetTool(BoardTool.String);break;case "pin":SetTool(BoardTool.Pin);break;
@@ -111,14 +113,17 @@ public partial class MainWindow:Window
                 case "editnumber":if(Surface.Primary is {Kind:CardKind.NumberBubble} bubble)BeginNumberEdit(bubble);break;
                 case "resetbubble":vm.Edit("Reset numbering",w=>w.Board.NextBubble=1);Notice("The next bubble will be 1.");break;
                 case "connection":ShowConnections(anchor);break;
-                case "properties":if(Surface.Primary is Card obj)EditProperties(obj);break;
+                case "properties":case "sidebarproperties":if(Surface.Primary is Card obj)EditProperties(obj,id=="sidebarproperties");break;
                 case "edittext":if(Surface.Primary is Card text)RichEditor.Edit(this,vm,text);break;
-                case "ties":if(Surface.Primary is Card owner)EditTies(owner);break;
+                case "ties":case "sidebarties":if(Surface.Primary is Card owner)EditTies(owner,id=="sidebarties");break;
                 case "isogroup":if(Surface.Primary is Card focus)Surface.IsolateGroup(focus);break;
                 case "slice":if(Surface.Primary is Card page)Slice(page);break;
                 case "sticky":case "text":case "link":case "portal":AddCard(id);break;
                 case "group":GroupSelection();break;case "arrange":Menu(anchor,[("Uniform grid","layoutGrid"),("Horizontal timeline","layoutHorizontal"),("Vertical timeline","layoutVertical"),("Stacked deck","layoutDeck")]);break;
-                case "copy":Copy();break;case "cut":Copy();DeleteSelection();break;case "paste":Paste(clipboard);break;case "duplicate":Paste(CardClipboard.Capture(vm.Board,Surface.Selected));break;
+                case "copy":Copy(GetClipboardSequenceNumber());break;
+                case "cut":Copy(GetClipboardSequenceNumber());DeleteSelection();break;
+                case "paste":PasteClipboard(GetClipboardSequenceNumber(),Clipboard.GetDataObject);break;
+                case "duplicate":Paste(CardClipboard.Capture(vm.Board,Surface.Selected));break;
                 case "delete":DeleteSelection();break;case "front":case "behind":Layer(id=="front");break;
                 case "collapse":if(Surface.Primary is Card g && g.Kind==CardKind.Group)vm.Edit("Toggle group",_=>g.Collapsed=!g.Collapsed);break;
                 case "iso1":case "iso2":case "isoall":case "uniso":Surface.Isolate(id=="iso1"?1:id=="iso2"?2:id=="isoall"?int.MaxValue:0);break;
@@ -142,13 +147,15 @@ public partial class MainWindow:Window
     {
         Surface.SetTool(t);
         if(t==BoardTool.String)Notice("Click a card or a pin, then click its destination.");if(t==BoardTool.Pin)Notice("Click a position on a card to add a pushpin.");
-        if(t==BoardTool.NumberBubble)Notice($"Click the board to place bubble {vm.Board.NextBubble}.");
+        if(t==BoardTool.NumberBubble)Notice("Click to place each number. Press Esc to finish.");
         if(t==BoardTool.Connection)Notice("Click the start and end of your connection.");
         if(OutlinePanel.IsVisible)ToggleOutline();
         Surface.Focus();
     }
     private void UpdateTools()
     {
+        BubbleMode.Visibility=Surface.Tool==BoardTool.NumberBubble?Visibility.Visible:Visibility.Collapsed;
+        NextNumber.Text=vm.Board.NextBubble.ToString();
         var active=Surface.Tool is BoardTool.Pin or BoardTool.NumberBubble?"elements":Surface.Tool.ToString().ToLowerInvariant();
         foreach(var button in Toolbar.Children.OfType<Button>())
         {
@@ -191,21 +198,23 @@ public partial class MainWindow:Window
         {var mi=new MenuItem{Header=label};mi.Click+=async(_,_)=>await Run(action);menu.Items.Add(mi);}
         menu.PlacementTarget=anchor??Surface;menu.Placement=anchor==null?System.Windows.Controls.Primitives.PlacementMode.MousePoint:System.Windows.Controls.Primitives.PlacementMode.Bottom;menu.IsOpen=true;
     }
-    private void CanvasContext(Vec point)
+    private void CanvasContext(Vec point)=>ShowCardMenu(false);
+    internal void ShowCardMenu(bool fromGroups)
     {
         if(Surface.SelectedThread!=null||Surface.SelectedPin!=null){Menu(null,[("Delete selected pin or string","delete"),("Fit board","fit")]);return;}
         if(Surface.Selected.Count==0){Menu(null,[("Add sticky note","sticky"),("Add text card","text"),("Attach image or file…","attachment"),("Paste","paste"),("Fit board","fit")]);return;}
         var card=Surface.Primary!;
         if(card.Kind==CardKind.Group && Surface.Selected.Count==1)
         {
-            Menu(null,[("Edit Properties","properties"),("Fit Selection","fitsel"),("Duplicate","duplicate"),("Bring to Front","front"),("Send to Back","behind"),
-                Surface.IsolatedGroup==card.Id?("Exit Isolation","uniso"):("Isolate Group","isogroup"),(card.Collapsed?"Expand Group":"Collapse Group","collapse"),("Edit Ties","ties")]);return;
+            Menu(null,[("Edit Properties",fromGroups?"sidebarproperties":"properties"),("Fit Selection","fitsel"),("Duplicate","duplicate"),("Bring to Front","front"),("Send to Back","behind"),
+                Surface.IsolatedGroup==card.Id?("Exit Isolation","uniso"):("Isolate Group","isogroup"),(card.Collapsed?"Expand Group":"Collapse Group","collapse"),("Edit Ties",fromGroups?"sidebarties":"ties")]);return;
         }
         var actions=new List<(string,string)>{("Fit Selection","fitsel"),("Duplicate","duplicate"),("Bring to Front","front"),("Send to Back","behind"),("Group selection","group"),("Isolate connections","iso1"),("Delete…","delete")};
         if(card.Page!=null)actions.Insert(0,("Slice…","slice"));
         actions.Insert(0,card.Kind switch{CardKind.Sticky or CardKind.Text=>("Edit","edittext"),CardKind.NumberBubble=>("Reset","resetbubble"),
             CardKind.Slide=>("View Slide","inspect"),CardKind.File or CardKind.Pdf or CardKind.Image=>("Open File","inspect"),_=>("Open","inspect")});
         if(card.Kind==CardKind.NumberBubble)actions.Insert(0,("Edit Number","editnumber"));
+        if(card.Kind==CardKind.Portal)actions.Insert(1,("Edit Board Portal Properties","properties"));
         Menu(null,actions);
     }
     private async void WindowKeys(object sender,KeyEventArgs e)
@@ -226,7 +235,12 @@ public partial class MainWindow:Window
             if(key is Key.Enter or Key.Escape){e.Handled=true;EndRename(key==Key.Enter);Surface.Focus();}
             return;
         }
-        if(key==Key.Escape){Surface.CancelGesture();Surface.Isolate(0);SetTool(BoardTool.Hand);e.Handled=true;return;}
+        if(key==Key.Escape)
+        {
+            Surface.CancelGesture();
+            if(Surface.Tool!=BoardTool.NumberBubble)Surface.Isolate(0);
+            SetTool(BoardTool.Hand);e.Handled=true;return;
+        }
         if(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or ComboBox)return;
         if(key==Key.Enter && Keyboard.FocusedElement is Button)return;
         if(key==Key.F6)

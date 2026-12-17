@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0 · December 16, 2026
+
+- Restored the 0.2 String tool, including pins and edge anchors. Connection previews and finished connections sit beneath slides.
+- Nesting and editing groups from the sidebar preserves their board positions and dimensions. Click a group name to fit it in view.
+- Place consecutive number bubbles until you choose **Exit Number Bubbles** or press Escape.
+- Drag portals over other portals to stack them. Drop a subboard at a workspace row's top or bottom edge to reorder it.
+- Text cards and portals scale their text as they grow or shrink.
+- Right-click a portal to rename it independently of its destination board.
+- Paste images from browsers with Ctrl+V. Mastermind keeps copied board objects in its own clipboard.
+
 ## 0.3.0 · December 15, 2026
 
 - The Groups sidebar lists nested groups even under collapsed parents. Click a name to reveal and fit the group, or drag its name onto another group to nest it.

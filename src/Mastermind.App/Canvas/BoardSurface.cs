@@ -53,7 +53,11 @@ public sealed partial class BoardSurface : FrameworkElement
     public void Rebuild()
     {
         StopFit();
-        if(lastBoard!=Vm.State.ActiveBoard){Selected.Clear();SelectedThread=null;SelectedPin=null;isolated=null;IsolatedGroup=null;pending=null;Filter.Clear();lastBoard=Vm.State.ActiveBoard;}
+        if(lastBoard!=Vm.State.ActiveBoard)
+        {
+            Selected.Clear();SelectedThread=null;SelectedPin=null;isolated=null;IsolatedGroup=null;pending=null;Filter.Clear();lastBoard=Vm.State.ActiveBoard;
+            if(Tool==BoardTool.NumberBubble)SetTool(BoardTool.Hand);
+        }
         graph=new(B);cards=new();threads=new();depth.Clear();order.Clear();portalPreviews.Clear();images.RetryMissing();
         if(IsolatedGroup is Guid group && !graph.Items.ContainsKey(group))IsolatedGroup=null;
         groupMembers=IsolatedGroup is Guid root?graph.WithMembers([root]):null;
@@ -253,14 +257,12 @@ public sealed partial class BoardSurface : FrameworkElement
             dc.DrawRectangle(tile,null,paper);
         }
         var visible=cards.Query(view);foreach(var id in moving.Keys)if(graph.Items.TryGetValue(id,out var c)&&IsCardVisible(c))visible.Add(c);
-        foreach(var g in visible.Where(c=>c.Kind==CardKind.Group&&!c.Collapsed).OrderBy(c=>depth.GetValueOrDefault(c.Id)).ThenBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,g);
+        foreach(var g in visible.Where(c=>c.Kind==CardKind.Group&&!c.Collapsed).OrderBy(RaisedWhileDragging).ThenBy(c=>depth.GetValueOrDefault(c.Id)).ThenBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,g);
         var links=threads.Query(view);if(moving.Count>0)links.UnionWith(B.Threads.Where(t=>IsLinkVisible(t)&&(moving.ContainsKey(t.From.CardId)||moving.ContainsKey(t.To.CardId))));
         foreach(var t in links)if(graph.TryLine(t,out var a,out var b))DrawLink(dc,t,a,b);
-        foreach(var c in visible.Where(c=>c.Kind!=CardKind.Group||c.Collapsed).OrderBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,c);
-        if(pending is Endpoint e && graph.Items.TryGetValue(e.CardId,out var start))
-        {
-            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),PreviewLine(e,start));
-        }
+        if(Tool==BoardTool.Connection)DrawLinePreview(dc);
+        foreach(var c in visible.Where(c=>c.Kind!=CardKind.Group||c.Collapsed).OrderBy(RaisedWhileDragging).ThenBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,c);
+        if(Tool==BoardTool.String)DrawLinePreview(dc);
         if(gesture=="marquee")dc.DrawRectangle(Theme.Alpha("#AE4657",.10),PenOf(Theme.Get("Accent"),1/Cam.Zoom),RectOf(Box.From(startWorld,pointer)));
         if(guideX is double x)dc.DrawLine(PenOf(Theme.Get("Accent"),1/Cam.Zoom),new(x,view.Y),new(x,view.Bottom));
         if(guideY is double y)dc.DrawLine(PenOf(Theme.Get("Accent"),1/Cam.Zoom),new(view.X,y),new(view.Right,y));
@@ -360,29 +362,15 @@ public sealed partial class BoardSurface : FrameworkElement
                 var top=Math.Max(42,20+size*1.45);
                 Text(dc,c.Body,new(r.X+15,r.Y+top),c.TextSize,noteInk,r.Width-30,r.Height-top-4,false,"Georgia");
             }
-            else if(c.Kind==CardKind.Text)DrawTextCard(dc,c);
+            else if(c.Kind is CardKind.Text or CardKind.Portal)DrawTextCard(dc,c);
             else
             {
-                var tag=c.Kind switch{CardKind.Portal=>"↗   LINKED BOARD",CardKind.Group=>"▦   COLLAPSED GROUP",CardKind.Pdf=>"PDF   DOCUMENT",CardKind.Link=>"↗   WEB LINK",_=>"▤   ATTACHMENT"};
+                var tag=c.Kind switch{CardKind.Group=>"▦   COLLAPSED GROUP",CardKind.Pdf=>"PDF   DOCUMENT",CardKind.Link=>"↗   WEB LINK",_=>"▤   ATTACHMENT"};
                 dc.DrawRoundedRectangle(Theme.Brush(c.Color),null,new Rect(r.X+1,r.Y+9,3,r.Height-18),2,2);
                 Text(dc,tag,new(r.X+16,r.Y+10),10,Theme.Get("Accent"),r.Width-28,16,true);
-                double previewWidth=0;
-                if(c.Kind==CardKind.Portal && c.TargetBoard is Guid id && r.Width>=145)
-                {
-                    if(!portalPreviews.TryGetValue(id,out var preview) && Vm.State.Nodes.FirstOrDefault(n=>n.Id==id)?.Board is Board destination)
-                    {
-                        preview=new DrawingBrush(Minimap.DrawOverview(destination)){Stretch=Stretch.Uniform};preview.Freeze();portalPreviews[id]=preview;
-                    }
-                    if(preview!=null)
-                    {
-                        previewWidth=64;var frame=new Rect(r.Right-68,r.Top+10,56,Math.Min(48,r.Height-20));
-                        dc.DrawRoundedRectangle(Theme.Get("CanvasPaper"),PenOf(border,1),frame,4,4);
-                        frame.Inflate(-5,-5);dc.DrawRectangle(preview,null,frame);
-                    }
-                }
                 var size=c.FontSize??17;var top=40+size*1.45;
                 if(c.FontColor!=null)ink=muted=Theme.Brush(c.FontColor);
-                Text(dc,c.Title,new(r.X+16,r.Y+32),size,ink,r.Width-28-previewWidth,size*1.45,true);
+                Text(dc,c.Title,new(r.X+16,r.Y+32),size,ink,r.Width-28,size*1.45,true);
                 Text(dc,c.Body.Length>0?c.Body:c.FileName??c.Link??"",new(r.X+16,r.Y+top),c.TextSize,muted,r.Width-30,r.Height-top-8);
             }
         }

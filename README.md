@@ -38,17 +38,20 @@ New slides appear in nearby open space. Drag any selected slide to move the enti
 | Navigate and move | **Hand** is the default. Drag blank space to pan or drag a card to move it. Ctrl-click or Shift-click extends the selection. Choose **Select** to draw a selection rectangle. |
 | Rename a board | Click its title above the toolbar. Press Enter or click away to save. Escape cancels. |
 | Resize or layer | Drag the lower-right handle. Right-click for layer order, duplicate or fit selection. |
-| Connect regions of slides | Choose **Elements → Pin** for each region. Choose **Connection → Arrow**, then click the two pins. The **Details Dashboard** edits color, line style, arrows and labels. |
-| Connect slides or groups | **String** and the **Curve**, **Bracket** and **Brace / Curly Bracket** options under **Connection** attach at each bottom center. Click a shape name for horizontal or open its submenu for either orientation. Switching back to an arrow restores any saved pin positions. |
+| Draw a string | Choose **String** and click two cards or pins. Strings follow the card edges or the exact pins you choose with **Elements → Pin**. Edit the line, sag, color and label from the **Details Dashboard**. |
+| Connect slides or groups | Under **Connection**, **Curve**, **Bracket** and **Brace / Curly Bracket** attach at each bottom center. Click the shape name for horizontal or use its submenu for either orientation. **Arrow** can attach to an edge or a pin. Connection previews and finished lines pass under slides. |
 | Follow a relationship | Select a connected card and choose **Isolate connections** for direct neighbors, two levels or the connected cluster. Escape exits. |
 | Move a group | Select cards and choose **Group**. Drag the container to move its members. Drop a card into a group to join it. Alt-drag temporarily disables snapping and membership changes. |
 | Navigate groups | Click a group on the board or its name under **Groups** to fit it in view. The sidebar also lists hidden groups. Selecting one reveals it and expands its parents. Double-click a group on the board to collapse or expand it. |
-| Nest groups | Drag one group name onto another under **Groups**, drag a group into another on the board, or set the parent in **Edit Properties**. Members move with the group. |
+| Nest groups | Drag one name onto another under **Groups** to change membership and keep all positions and sizes. On the canvas, drag a group fully inside a larger one to nest it. Partially overlapping groups can stay independent. |
 | Manage group contents | Right-click a group to isolate it, edit properties or choose **Edit Ties**. Uncheck the members filter to find items outside the group. **Remove from group** detaches items. **Cut All Ties** deletes strings owned by the group and its subgroups when you save. Escape exits isolation. |
-| Add elements | Use **Elements** for text cards, number bubbles, sticky notes, web links, portals, pins and files. Right-click a text card or note to edit text, font size and color. Text cards shrink their text to fit and restore the chosen size as space allows. |
+| Add elements | Use **Elements** for text cards, number bubbles, sticky notes, web links, portals, pins and files. Right-click a text card or note to edit text, font size and color. Text cards and portals scale their text proportionally as you enlarge or shrink them. |
+| Place numbers | Choose **Elements → Number Bubble** once. Each click places the next number shown in the toolbar. Choose **Exit Number Bubbles** or press Escape to return to Hand. |
+| Stack and rename portals | Drag a portal over another to place it on top. Right-click and choose **Edit Board Portal Properties** to change **Board Portal name**. The linked board keeps its own name. |
+| Paste an image | Choose **Copy image** in your browser and press **Ctrl+V** on the board. Mastermind stores a local copy. Copying cards inside Mastermind takes priority over an older image and leaves the Windows clipboard untouched. |
 | Edit a number | Click a number bubble, type a whole number and press Enter or click away. Escape cancels. Editing one bubble preserves the sequence. Right-click and choose **Reset** to restart the next number at 1 on this board. |
 | Attach files | Choose **Elements → Attach Files…** to select one or more local files. You can also use **Workspace → Attach image or file** or drop files on the board. Attaching a PDF stores one copy with a first-page preview. Use **Import** for individual pages. |
-| Organize the hierarchy | Use the sidebar **+** or a node's context menu for projects, folders and boards. Drag a folder or board onto another node to move it. |
+| Organize the hierarchy | Use the sidebar **+** or a node's context menu for projects, folders and boards. Drop a board or folder near a row's upper or lower edge to place it above or below that row. Drop in the middle to nest it. |
 | Tag and search | Enter comma-separated tags in **Edit properties**. Use `Cognition > Memory` for nested tags. Click one or more tags to highlight matches. Settings can hide unmatched cards. |
 | Use the outline | **Outline** shows the project hierarchy, cards and groups. Double-click or press Enter to open an item. F2 edits the selected item. |
 
@@ -80,7 +83,7 @@ Mastermind autosaves to `%LOCALAPPDATA%\Mastermind`. The folder contains `master
 | --- | --- |
 | Ctrl+O / Ctrl+F / Ctrl+S | Import / search / save now |
 | Ctrl+Z / Ctrl+Y | Undo / redo |
-| Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D | Copy / cut / paste / duplicate within Mastermind |
+| Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D | Copy / cut / paste board objects or a copied image / duplicate |
 | Ctrl+A / Delete | Select visible cards / delete selection |
 | V / H / C / P / N / Ctrl+G | Select / hand / string / pin / sticky note / group |
 | Mouse wheel / + / − / F | Zoom around the pointer / zoom in / zoom out / fit board |

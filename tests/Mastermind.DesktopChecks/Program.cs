@@ -96,6 +96,9 @@ internal static partial class Program
         VerifyTextCards(surface);
         await VerifyPdfClarity(win,vm,surface,root);
         await VerifyInteractions(win,vm,surface,root);
+        await VerifyBoardStacking(win,vm,surface,root,Dialog);
+        VerifyClipboard(win,vm,surface);
+        VerifyConnectionLayers(vm,surface);
         var large=Workspace.Empty("Performance check");for(int i=0;i<1200;i++){var c=new Card{Title="Card "+i,Kind=CardKind.Text,X=(i%40)*320,Y=(i/40)*220};large.Board.Cards.Add(c);if(i>0)large.Board.Threads.Add(new(){From=new(large.Board.Cards[i-1].Id),To=new(c.Id)});}
         vm.Replace(large);vm.Board.Camera.Zoom=1;surface.Center(new(1000,600));win.UpdateLayout();
         var measure=Stopwatch.StartNew();for(int i=0;i<12;i++){surface.Pan(18,8);win.UpdateLayout();bitmap.Render(surface);}measure.Stop();

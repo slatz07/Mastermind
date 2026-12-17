@@ -7,7 +7,7 @@ public partial class MainWindow
 {
     private sealed record Tie(Guid Id,string Label,Guid? Owner);
 
-    private void EditTies(Card group)
+    private void EditTies(Card group,bool preserveLayout=false)
     {
         // Stage all membership changes together, including a bulk cut, until Save.
         var board=Codec.Clone(vm.Board);
@@ -51,11 +51,12 @@ public partial class MainWindow
             if(create)
             {
                 var name=EditorDialog.Prompt(dialog,"Create group","Group name","New group");if(name==null)return;
-                parent=BoardGraph.Group(board,cards.Select(c=>c.Id),name,DropPoint).Id;
+                parent=BoardGraph.Group(board,cards.Select(c=>c.Id),name,DropPoint,enclose:!preserveLayout).Id;
             }
             else foreach(var card in cards)
             {
-                graph.AssignParent(card,parent);
+                if(preserveLayout)graph.SetGroup(card,parent);
+                else graph.AssignParent(card,parent);
             }
             foreach(var link in board.Threads.Where(t=>selection.Contains(t.Id)))
             {link.OverrideGroup=true;link.GroupId=parent;}

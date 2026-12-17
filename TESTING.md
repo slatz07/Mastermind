@@ -9,7 +9,11 @@ Run **tools/verify.ps1** from the source tree on Windows x64 with the .NET 10 SD
 
 The core tests use MSTest assertions. The included runner executes the same test methods on machines where the Visual Studio test platform's loopback transport is restricted. The desktop check uses the real main window, dialogs, view model, SQLite store and renderer. Each run saves a workspace preview and test exports to its output directory.
 
-## Local run on December 15, 2026
+## Local run on December 16, 2026
+
+The 0.4.0 Windows x64 Release build completed with zero warnings and errors. All 21 core and integration tests, 100 desktop checks including Word, and two PowerPoint checks passed. Twelve software captures of the 1,200-card board took 378 ms on this machine.
+
+## Earlier runs on December 15, 2026
 
 The 0.3.0 Windows x64 Release build completed with zero warnings and errors. All 18 core and integration tests, 78 desktop checks including Word, and two PowerPoint checks passed. Twelve software captures of the 1,200-card board took 313 ms on this machine.
 
@@ -27,9 +31,11 @@ The packaged executable opened the sample on a fresh workspace and closed normal
 | --- | --- |
 | Import slide count, notes and aspect | Read the included three-slide deck with original source pixels. Import the two-slide editable deck with the paired PDF and inspect two independent colors and 1920 × 1080 dimensions. A wrong page count is rejected. |
 | Pins, strings, movement and grouping | Move overlapping group/member selections once, resize a pinned card, collapse and expand its group, and verify the normalized pin and original string endpoint. |
-| Connections | Sample both orientations of every non-arrow shape between slides and groups, including vertically stacked cards. Verify selectable bottom stems and restoration of arrow pin positions. |
-| Group navigation | Move a remote group with its contents, reject a cycle, reveal a group under a collapsed parent during filtering and isolation, and fit a 25,000-unit-wide group. |
-| Elements | Check number editing, cancellation, undo and numbering. Measure text inside small cards with wrapped titles and long words. Attach two files to an isolated group and undo them together. |
+| Connections | Check the original String geometry, saved pins and edge anchors separately from Connection shapes. Sample bottom stems and verify that a slide covers each connection on the canvas and in exports. |
+| Group navigation | Verify that sidebar nesting and fitting preserve coordinates, sizes and layers. Reject cycles, reveal a group under a collapsed parent during filtering and isolation, and fit a 25,000-unit-wide group. |
+| Elements | Check continuous numbering, exit, editing, cancellation and undo. Measure text inside small and large text cards and portals. Attach two files to an isolated group and undo them together. |
+| Boards and portals | Reorder subboards, overlap groups and portals, verify click order, rename a portal from its context menu and check the destination and undo history. |
+| Clipboard | Use in-memory Windows data objects to exercise PNG, JPEG, DIB, bitmap fallback, transparency, HTML and URL combinations, competing card copies and undo. These checks keep the system clipboard untouched. |
 | Refresh and source identity | Reorder, add and remove slides. Preserve notes, custom titles and graph endpoints. Archive or explicitly accept a reused slide ID. Refresh a partial copy without adding an entire deck or resurrecting a manually removed card. |
 | Hierarchy and history | Reject a parent cycle. Duplicate a nested branch with fresh IDs, open a portal, return with Back, and undo and redo an edit from the toolbar. |
 | Persistence and recovery | Reopen the same graph from SQLite, reject a stale writer, round-trip a portable archive, repair damaged cached bytes, reject a corrupt archive before accepting assets, and check that failed or cancelled imports preserve saved state. |

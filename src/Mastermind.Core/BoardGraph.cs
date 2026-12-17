@@ -79,26 +79,28 @@ public sealed class BoardGraph
         var right = Representative(Items[link.To.CardId]);
         a = left.Bounds.Center; b = right.Bounds.Center;
         if (left.Id == right.Id && (left.Id != link.From.CardId || right.Id != link.To.CardId)) return false;
-        a = Anchor(left,link.From,b,link.Direction);
-        b = Anchor(right,link.To,a,link.Direction);
+        a = Anchor(left,link.From,b,link);
+        b = Anchor(right,link.To,a,link);
         return true;
     }
-    public static bool BottomAnchored(Card card,Direction direction) =>
-        direction==Direction.Undirected && card.Kind is CardKind.Slide or CardKind.Group;
+    // String and Connection share shapes. A missing IsConnection on older
+    // boards means a regular string, so it retains its pins and edge anchors.
+    public static bool BottomAnchored(Card card,ThreadLink link) =>
+        link.IsConnection && link.Direction==Direction.Undirected && card.Kind is CardKind.Slide or CardKind.Group;
 
-    public static Vec Anchor(Card card, Endpoint end, Vec other,Direction direction)
+    public static Vec Anchor(Card card, Endpoint end, Vec other,ThreadLink link)
     {
         var bounds = card.Bounds;
         // Keep the original endpoint, including its pin identity, for a later
         // change of direction or expansion of a collapsed ancestor.
-        if(BottomAnchored(card,direction))return new(bounds.Center.X,bounds.Bottom);
+        if(BottomAnchored(card,link))return new(bounds.Center.X,bounds.Bottom);
         var pin = card.Id == end.CardId && !card.Collapsed ? card.Pins.Find(p=>p.Id==end.PinId) : null;
         if (pin != null) return new(bounds.X+pin.U*bounds.W,bounds.Y+pin.V*bounds.H);
         var d = other - bounds.Center;
         var scale = Math.Max(Math.Abs(d.X)/(bounds.W/2),Math.Abs(d.Y)/(bounds.H/2));
         return scale < .00001 ? bounds.Center : bounds.Center + d*(1/scale);
     }
-    public static Card Group(Board board, IEnumerable<Guid> selected, string name, Vec origin)
+    public static Card Group(Board board, IEnumerable<Guid> selected, string name, Vec origin,bool enclose=true)
     {
         var members = board.Cards.Where(c=>selected.Contains(c.Id)).ToList();
         var ids = members.Select(c=>c.Id).ToHashSet();
@@ -108,7 +110,7 @@ public sealed class BoardGraph
         var group = new Card { Kind=CardKind.Group,Title=name, X=bounds.X,Y=bounds.Y-24,Width=bounds.W,Height=bounds.H+24,GroupId=commonParent };
         board.Cards.Add(group);
         foreach(var c in roots) c.GroupId=group.Id;
-        new BoardGraph(board).Enclose(group);
+        if(enclose)new BoardGraph(board).Enclose(group);
         return group;
     }
     private static bool HasAncestor(Card c, HashSet<Guid> ids, Board board)
@@ -124,7 +126,7 @@ public sealed class BoardGraph
             throw new InvalidOperationException("Choose a group outside this object's descendants.");
         card.GroupId=parent;
     }
-    // A sidebar/property assignment has no drop point on the canvas. Keep the
+    // An explicit canvas property assignment has no drop point. Keep the
     // child's layout intact and place it near its siblings, even across a large board.
     public void AssignParent(Card card,Guid? parent)
     {

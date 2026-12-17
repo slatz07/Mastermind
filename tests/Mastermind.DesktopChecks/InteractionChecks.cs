@@ -23,13 +23,13 @@ internal static partial class Program
         parent.Collapsed=true;
         vm.Replace(w);win.UpdateLayout();
         var graph=new BoardGraph(w.Board);
-        vm.Edit("Nest group",_=>graph.AssignParent(child,parent.Id));
-        Test(!parent.Collapsed && parent.Width<600 && parent.Bounds.Contains(child.Bounds.Center)
-            && note.Bounds.Center-child.Bounds.Center==offset,"A distant subgroup and its contents move into the parent together");
+        var originalLayout=w.Board.Cards.Select(c=>(c.X,c.Y,c.Width,c.Height,c.Z)).ToArray();
+        win.NestFromSidebar(child,parent);
+        Test(child.GroupId==parent.Id && parent.Collapsed && originalLayout.SequenceEqual(w.Board.Cards.Select(c=>(c.X,c.Y,c.Width,c.Height,c.Z))),
+            "Sidebar nesting preserves the layout, layers and collapsed state of distant groups and their members");
         bool cycle=false;
         try {graph.SetGroup(parent,child.Id);}catch(InvalidOperationException){cycle=true;}
         Test(cycle && parent.GroupId==null,"A group cannot be nested in its own descendant");
-        vm.Edit("Collapse parent",_=>parent.Collapsed=true);
         surface.IsolateGroup(other);
         surface.Filter.Add("missing");surface.RefreshStyle();
         var buttons=((StackPanel)win.FindName("GroupPanel")).Children.OfType<Button>().ToArray();
@@ -41,6 +41,8 @@ internal static partial class Program
         Test(surface.Primary==child && surface.IsCardVisible(note) && !surface.IsIsolated &&
             surface.Viewport.Contains(new(bounds.X,bounds.Y)) && surface.Viewport.Contains(new(bounds.Right,bounds.Bottom))
             && Math.Abs(surface.Viewport.Center.X-bounds.Center.X)<1,"Clicking a nested group reveals, centers and fits its contents");
+        Test(originalLayout.SequenceEqual(w.Board.Cards.Select(c=>(c.X,c.Y,c.Width,c.Height,c.Z))) &&
+            note.Bounds.Center-child.Bounds.Center==offset,"Sidebar fit changes the viewport without repositioning board items");
 
         surface.PlaceBubble(new(child.X+354,child.Y+92));win.UpdateLayout();
         var editor=(TextBox)win.FindName("BubbleEditor");

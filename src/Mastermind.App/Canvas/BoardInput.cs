@@ -18,11 +18,13 @@ public sealed partial class BoardSurface
     private Guid? clickedGroup;
     public event Action<Card>? NumberEditRequested;
     private Vec Screen(MouseEventArgs e){var p=e.GetPosition(this);return new(p.X,p.Y);}
-    private Card? Hit(Vec world,bool groupsOnly=false)
+    internal Card? Hit(Vec world,bool groupsOnly=false)
     {
         return cards.Query(new Box(world.X-8/Cam.Zoom,world.Y-8/Cam.Zoom,16/Cam.Zoom,16/Cam.Zoom)).Where(c=>c.Bounds.Pad(4/Cam.Zoom).Contains(world))
             .Where(c=>!groupsOnly || (c.Kind==CardKind.Group&&!c.Collapsed))
-            .OrderByDescending(c=>c.Kind!=CardKind.Group||c.Collapsed).ThenByDescending(c=>depth.GetValueOrDefault(c.Id)).ThenByDescending(c=>c.Z).ThenByDescending(c=>order[c.Id]).FirstOrDefault();
+            .OrderByDescending(c=>c.Kind!=CardKind.Group||c.Collapsed)
+            .ThenByDescending(c=>c.Kind==CardKind.Group&&!c.Collapsed?depth.GetValueOrDefault(c.Id):0)
+            .ThenByDescending(c=>c.Z).ThenByDescending(c=>order[c.Id]).FirstOrDefault();
     }
     private Pin? HitPin(Card? c,Vec world)=>c==null||c.Collapsed?null:c.Pins.LastOrDefault(p=>Math.Abs(c.X+p.U*c.Width-world.X)<9/Cam.Zoom&&Math.Abs(c.Y+p.V*c.Height-world.Y)<9/Cam.Zoom);
     private ThreadLink? HitThread(Vec world)
@@ -42,7 +44,7 @@ public sealed partial class BoardSurface
         var bubble=new Card{Kind=CardKind.NumberBubble,Title=B.NextBubble.ToString(),Width=46,Height=46,
             X=at.X-23,Y=at.Y-23,GroupId=group?.Id,Z=B.Cards.Select(c=>c.Z).DefaultIfEmpty().Max()+1};
         Vm.Edit("Place number bubble",_=>{B.Cards.Add(bubble);B.NextBubble++;});
-        Select([bubble.Id]);SetTool(BoardTool.Hand);
+        Select([bubble.Id]);
     }
     internal void Connect(Endpoint end)
     {
@@ -69,7 +71,7 @@ public sealed partial class BoardSurface
         if(e.ChangedButton==MouseButton.Right)
         {
             if(card==null && edge==null)Select([]);
-            if(card!=null && (!Selected.Contains(card.Id) || card.Kind is CardKind.Group or CardKind.NumberBubble or CardKind.Sticky or CardKind.Text || card.Page!=null || SelectedPin!=null))Select([card.Id]);
+            if(card!=null && (!Selected.Contains(card.Id) || card.Kind is CardKind.Group or CardKind.Portal or CardKind.NumberBubble or CardKind.Sticky or CardKind.Text || card.Page!=null || SelectedPin!=null))Select([card.Id]);
             if(edge!=null){Select([]);SelectedThread=edge;SelectionChanged?.Invoke();}
             if(pin!=null){SelectedPin=pin;SelectionChanged?.Invoke();}
             MenuRequested?.Invoke(pointer);e.Handled=true;return;
@@ -148,17 +150,7 @@ public sealed partial class BoardSurface
         {
             var bounds=Box.From(startWorld,pointer);Select(cards.Query(bounds).Where(c=>c.Bounds.Intersects(bounds)&&c.Kind!=CardKind.Group).Select(c=>c.Id).Concat(originalSelection).ToArray());
         }
-        if(mode=="move"&&dragged&&!Keyboard.Modifiers.HasFlag(ModifierKeys.Alt))
-        {
-            foreach(var id in Selected)
-            {
-                var c=graph.Items[id];if(c.GroupId.HasValue&&moving.ContainsKey(c.GroupId.Value))continue;
-                var parent=cards.Query(new(c.Bounds.Center.X,c.Bounds.Center.Y,1,1)).Where(g=>g.Kind==CardKind.Group&&!g.Collapsed&&!moving.ContainsKey(g.Id)&&g.Bounds.Contains(c.Bounds.Center)).OrderByDescending(g=>depth.GetValueOrDefault(g.Id)).FirstOrDefault();
-                if(c.Id==IsolatedGroup)continue;
-                graph.SetGroup(c,parent?.Id??IsolatedGroup);
-                if(c.Kind==CardKind.Group)graph.Enclose(c);
-            }
-        }
+        if(mode=="move" && dragged)CompleteMove(moving.Keys.ToHashSet(),Keyboard.Modifiers.HasFlag(ModifierKeys.Alt));
         if(mode=="move" && !dragged && target!=null && Selected.Count>1 && (Keyboard.Modifiers&(ModifierKeys.Control|ModifierKeys.Shift))==0)
             Select([target.Id]);
         if(mode=="resize" && dragged && target?.GroupId!=null)graph.Enclose(target);
@@ -171,6 +163,38 @@ public sealed partial class BoardSurface
         if(focus!=null){clickedGroup=focus.Id;FitGroup(focus);}
         if(editNumber!=null)NumberEditRequested?.Invoke(editNumber);
     }
+    private bool RaisedWhileDragging(Card c)=>gesture=="move" && dragged && moving.ContainsKey(c.Id)
+        && target?.Kind is CardKind.Portal or CardKind.Group;
+
+    // Only change the layer once the drag is committed. Cancelling a drag
+    // leaves the original order intact, and Undo restores the whole move.
+    internal void CompleteMove(IReadOnlySet<Guid> moved,bool keepMembership)
+    {
+        bool raise=false;
+        foreach(var id in Selected)
+        {
+            var c=graph.Items[id];
+            if(c.GroupId is Guid parentId && moved.Contains(parentId))continue;
+            var nearby=cards.Query(c.Bounds).Where(other=>!moved.Contains(other.Id)).ToList();
+            if(c.Kind is CardKind.Portal or CardKind.Group && nearby.Any(other=>
+                other.Kind==c.Kind && other.Bounds.Intersects(c.Bounds.Pad(-.1)) &&
+                (other.Z>c.Z || other.Z==c.Z && order[other.Id]>order[id])))raise=true;
+            if(keepMembership || id==IsolatedGroup)continue;
+
+            // Partly overlapping groups stay independent. Nest a new subgroup
+            // when it is placed inside a larger frame, keeping card drops magnetic.
+            var parent=nearby.Where(g=>g.Kind==CardKind.Group && !g.Collapsed && g.Bounds.Contains(c.Bounds.Center) &&
+                (c.Kind!=CardKind.Group || c.GroupId==g.Id || ContainsGroup(g.Bounds,c.Bounds)))
+                .OrderByDescending(g=>depth.GetValueOrDefault(g.Id)).ThenByDescending(g=>g.Z).ThenByDescending(g=>order[g.Id]).FirstOrDefault();
+            graph.SetGroup(c,parent?.Id??IsolatedGroup);
+            if(c.Kind==CardKind.Group && c.GroupId.HasValue)graph.Enclose(c);
+        }
+        if(!raise)return;
+        int z=B.Cards.Max(c=>c.Z);
+        foreach(var c in B.Cards.Where(c=>moved.Contains(c.Id)).OrderBy(c=>c.Z))c.Z=++z;
+    }
+    private static bool ContainsGroup(Box frame,Box child)=>frame.W>child.W && frame.H>child.H
+        && frame.Contains(new(child.X,child.Y)) && frame.Contains(new(child.Right,child.Bottom));
     private void EndGesture(){gesture="";before=null;moving.Clear();guideX=guideY=null;target=null;dragPin=null;if(IsMouseCaptured)ReleaseMouseCapture();Cursor=Tool==BoardTool.Hand?Cursors.Hand:Tool==BoardTool.Select?Cursors.Arrow:Cursors.Cross;}
     public void CancelGesture()
     {

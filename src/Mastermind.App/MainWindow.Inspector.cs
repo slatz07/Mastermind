@@ -29,7 +29,7 @@ public partial class MainWindow
             string Name(Endpoint e)
             {
                 var card=vm.Board.Cards.First(c=>c.Id==e.CardId);
-                return card.Title+(BoardGraph.BottomAnchored(card,line.Direction)?" · bottom center":e.PinId.HasValue?" · pin":"");
+                return card.Title+(BoardGraph.BottomAnchored(card,line)?" · bottom center":e.PinId.HasValue?" · pin":"");
             }
             InspectorSection("Endpoints");InspectorText(Name(line.From)+"  →  "+Name(line.To));InspectorText(line.Shape+"   ·   "+line.Direction,12,false,true);
             InspectorButton("Edit string…",()=>EditString(line),true);InspectorButton("Delete string…",DeleteSelection);return;
@@ -93,17 +93,18 @@ public partial class MainWindow
         InspectorSection(c.Kind==CardKind.Sticky?"Note":"Workspace notes");
         InspectorText(string.IsNullOrWhiteSpace(c.Body)?"No workspace notes.":c.Body,12,false,string.IsNullOrWhiteSpace(c.Body));
         if(c.Tags.Count>0){InspectorSection("Tags");foreach(var s in c.Tags)InspectorText("#   "+s,12,false,true);}
-        InspectorButton("Edit Properties…",()=>EditProperties(c));
+        InspectorButton(c.Kind==CardKind.Portal?"Edit Board Portal Properties…":"Edit Properties…",()=>EditProperties(c));
         int count=vm.Board.Threads.Count(t=>t.From.CardId==c.Id||t.To.CardId==c.Id);
         InspectorSection("Connections");InspectorText($"{count} {(count==1?"string":"strings")}   ·   {c.Pins.Count} {(c.Pins.Count==1?"pin":"pins")}",12,false,true);
         if(count>0)InspectorButton("Isolate connections ▾",()=>Menu(null,[("Direct connections","iso1"),("Two levels","iso2"),("Connected cluster","isoall"),("Exit isolation","uniso")]));
     }
     private sealed record Pick(Guid? Id,string Name){public override string ToString()=>Name;}
-    private void EditProperties(Card c)
+    private void EditProperties(Card c,bool preserveLayout=false)
     {
         var isGroup=c.Kind==CardKind.Group;
-        var d=new EditorDialog(this,isGroup?"Group properties":"Card properties",width:470);
-        var title=d.TextField(isGroup?"Group name":c.Kind==CardKind.NumberBubble?"Number":"Title",c.Title,required:true);
+        var portal=c.Kind==CardKind.Portal;
+        var d=new EditorDialog(this,isGroup?"Group properties":portal?"Edit Board Portal Properties":"Card properties",width:470);
+        var title=d.TextField(isGroup?"Group name":portal?"Board Portal name":c.Kind==CardKind.NumberBubble?"Number":"Title",c.Title,required:true);
         if(c.Kind==CardKind.NumberBubble)d.Validate(()=>ValidBubbleNumber(title.Text)?null:NumberHint);
         var font=isGroup?d.NumberField("Group name font size",c.TextSize,6,96):null;
         var color=d.ColorPicker(isGroup?"Group color":c.Kind==CardKind.Sticky?"Paper color":"Color",c.Color,isGroup);
@@ -120,17 +121,24 @@ public partial class MainWindow
         var body=d.TextField(c.Kind==CardKind.Sticky?"Note":"Workspace notes / description",c.Body,true);
         var tags=d.TextField("Tags   ·   separate with commas, nest with >",string.Join(", ",c.Tags));
         if(c.Kind==CardKind.Link){url=d.TextField("Web address",c.Link??"");d.Validate(()=>WebAddress(url.Text)==null?"Enter an HTTP or HTTPS address.":null);}
-        if(c.Kind==CardKind.Portal){var boards=vm.State.Nodes.Where(n=>n.Board!=null).ToList();dest=d.Choice("Linked board",boards,boards.FirstOrDefault(n=>n.Id==c.TargetBoard)??boards[0]);}
+        if(portal)
+        {
+            var boards=vm.State.Nodes.Where(n=>n.Board!=null).Select(n=>new Pick(n.Id,n.Name)).ToList();
+            if(c.TargetBoard==null)boards.Insert(0,new(null,"No linked board"));
+            dest=d.Choice("Linked board",boards,boards.First(n=>n.Id==c.TargetBoard));
+        }
         if(!d.Ask())return;vm.Edit("Edit card",_=>{
             c.Title=title.Text.Trim();if(c.Body!=body.Text)c.RichText=null;c.Body=body.Text;c.Color=color.Hex;c.Tags=WorkspaceOps.ParseTags(tags.Text).ToList();
             var graph=new BoardGraph(vm.Board);
-            if(font!=null)
+            if(font!=null && c.TextSize!=EditorDialog.Number(font))
             {
                 c.FontSize=EditorDialog.Number(font);
-                foreach(var child in vm.Board.Cards.Where(x=>x.GroupId==c.Id))graph.Enclose(child);
+                if(!preserveLayout)foreach(var child in vm.Board.Cards.Where(x=>x.GroupId==c.Id))graph.Enclose(child);
             }
-            graph.AssignParent(c,((Pick)group.SelectedItem).Id);
-            if(opacity!=null)c.Opacity=EditorDialog.Number(opacity);if(border!=null)c.BorderColor=border.Text;if(url!=null)c.Link=url.Text.Trim();if(dest?.SelectedItem is Node n)c.TargetBoard=n.Id;
+            var parent=((Pick)group.SelectedItem).Id;
+            if(preserveLayout)graph.SetGroup(c,parent);
+            else if(c.GroupId!=parent)graph.AssignParent(c,parent);
+            if(opacity!=null)c.Opacity=EditorDialog.Number(opacity);if(border!=null)c.BorderColor=border.Text;if(url!=null)c.Link=url.Text.Trim();if(dest?.SelectedItem is Pick n)c.TargetBoard=n.Id;
         });
     }
     private void EditString(ThreadLink t)

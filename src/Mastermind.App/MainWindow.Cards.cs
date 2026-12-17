@@ -38,7 +38,13 @@ public partial class MainWindow
         if(cards.Count==0)return;var start=new Vec(cards.Min(c=>c.X),cards.Min(c=>c.Y));var layout=new ImportLayout(kind,3,cards.Max(c=>c.Bounds.W),32);var height=cards.Max(c=>c.Bounds.H);
         vm.Edit("Arrange cards",_=>{for(int i=0;i<cards.Count;i++){var c=cards[i];var dest=SlideImport.Position(i,layout,start,height);graph.Move([c.Id],dest-new Vec(c.X,c.Y));}});Surface.Fit(selection.Count>1);
     }
-    private void Copy(){if(Surface.Selected.Count>0){clipboard=CardClipboard.Capture(vm.Board,Surface.Selected);Notice("Selection copied.");}}
+    internal void Copy(uint sequence)
+    {
+        if(Surface.Selected.Count==0)return;
+        clipboard=CardClipboard.Capture(vm.Board,Surface.Selected);
+        copiedAtSequence=sequence;
+        Notice("Selection copied.");
+    }
     private void Paste(CardClipboard? data)
     {
         if(data==null||data.Cards.Count==0)return;

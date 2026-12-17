@@ -6,17 +6,35 @@ namespace Mastermind.App;
 
 public sealed partial class BoardSurface
 {
+    private DrawingBrush? PortalPreview(Guid id)
+    {
+        if(portalPreviews.TryGetValue(id,out var preview))return preview;
+        if(Vm.State.Nodes.FirstOrDefault(n=>n.Id==id)?.Board is not Board destination)return null;
+        preview=new DrawingBrush(Minimap.DrawOverview(destination)){Stretch=Stretch.Uniform};
+        preview.Freeze();
+        return portalPreviews[id]=preview;
+    }
+
     internal double DrawTextCard(DrawingContext dc,Card card)
     {
-        // Shrink proportionally below the initial card size. The saved font remains
-        // the maximum, so growing a card or undoing a resize restores the text.
-        var r=RectOf(card.Bounds);
-        var maximum=Math.Min(1,Math.Min(r.Width/260,r.Height/158));
-        var inset=Math.Max(6,16*maximum);
-        var width=r.Width-2*inset;
-        var height=r.Height-40*maximum;
-        dc.DrawRoundedRectangle(Theme.Brush(card.Color),null,new Rect(r.X+1,r.Y+9,3,r.Height-18),2,2);
-        Text(dc,"¶   TEXT CARD",new(r.X+inset,r.Y+10*maximum),10*maximum,Theme.Get("Accent"),width,16*maximum,true);
+        // Work in the card's original design units. A uniform transform scales
+        // the entire layout in both directions without changing saved font sizes.
+        bool portal=card.Kind==CardKind.Portal;
+        var factor=Math.Min(card.Width/260,card.Height/(portal?76:158));
+        var w=card.Width/factor;
+        var h=card.Height/factor;
+        dc.PushTransform(new MatrixTransform(factor,0,0,factor,card.X,card.Y));
+        dc.DrawRoundedRectangle(Theme.Brush(card.Color),null,new Rect(1,9,3,h-18),2,2);
+        var width=w-32;
+        if(portal && card.TargetBoard is Guid id && PortalPreview(id) is DrawingBrush preview)
+        {
+            var frame=new Rect(w-68,(h-48)/2,56,48);
+            dc.DrawRoundedRectangle(Theme.Get("CanvasPaper"),PenOf(Theme.Get("Line"),1),frame,4,4);
+            frame.Inflate(-5,-5);
+            dc.DrawRectangle(preview,null,frame);
+            width-=64;
+        }
+        Text(dc,portal?"↗   LINKED BOARD":"¶   TEXT CARD",new(16,10),10,Theme.Get("Accent"),width,16,true);
 
         var dpi=VisualTreeHelper.GetDpi(this).PixelsPerDip;
         FormattedText Format(string text,double size,bool heading)=>new(text,CultureInfo.CurrentUICulture,
@@ -25,7 +43,9 @@ public sealed partial class BoardSurface
             {Trimming=TextTrimming.None};
         var title=Format(card.Title,card.FontSize??17,true);
         var body=card.Body.Length>0?Format(card.Body,card.TextSize,false):null;
-        double BodyTop()=>title.Height+8;
+        var top=portal && body!=null?26:32;
+        var height=h-top-8;
+        double BodyTop()=>title.Height+(portal?4:8);
         double Fit(double scale)
         {
             // Measure complete lines in unscaled coordinates. Reflow can change
@@ -37,10 +57,10 @@ public sealed partial class BoardSurface
             return Math.Min(scale,Math.Min(width/Math.Max(1,usedWidth),height/Math.Max(1,usedHeight)));
         }
 
-        var scale=Fit(maximum);
-        if(scale<maximum)
+        var scale=Fit(1);
+        if(scale<1)
         {
-            var upper=maximum;
+            double upper=1;
             for(int i=0;i<8;i++)
             {
                 var trial=(scale+upper)/2;
@@ -49,10 +69,11 @@ public sealed partial class BoardSurface
             }
             scale=Fit(scale);
         }
-        dc.PushTransform(new MatrixTransform(scale,0,0,scale,r.X+inset,r.Y+32*maximum));
+        dc.PushTransform(new MatrixTransform(scale,0,0,scale,16,top));
         dc.DrawText(title,new Point());
         if(body!=null)dc.DrawText(body,new Point(0,BodyTop()));
         dc.Pop();
-        return scale;
+        dc.Pop();
+        return scale*factor;
     }
 }

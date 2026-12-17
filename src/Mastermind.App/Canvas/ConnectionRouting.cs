@@ -5,16 +5,23 @@ namespace Mastermind.App;
 
 public sealed partial class BoardSurface
 {
+    private void DrawLinePreview(DrawingContext dc)
+    {
+        if(pending is Endpoint e && graph.Items.TryGetValue(e.CardId,out var start))
+            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),PreviewLine(e,start));
+    }
+
     private StreamGeometry PreviewLine(Endpoint from,Card start)
     {
         var line=NewLine();
         line.From=from;
+        var anchor=BoardGraph.Anchor(start,from,start.Bounds.Center,line);
+        if(!line.IsConnection)return Curve(line,anchor,pointer);
         if(line.Direction==Direction.Undirected && Hit(pointer) is Card end && end.Id!=start.Id)
         {
             line.To=new(end.Id,HitPin(end,pointer)?.Id);
             if(graph.TryLine(line,out var a,out var b))return Route(line,a,b);
         }
-        var anchor=BoardGraph.Anchor(start,from,start.Bounds.Center,line.Direction);
         return RoutedCurve(line,anchor,pointer,start,null);
     }
 
@@ -40,8 +47,8 @@ public sealed partial class BoardSurface
 
     internal static StreamGeometry RoutedCurve(ThreadLink t,Vec a,Vec b,Card first,Card? second)
     {
-        bool dockA=BoardGraph.BottomAnchored(first,t.Direction);
-        bool dockB=second!=null && BoardGraph.BottomAnchored(second,t.Direction);
+        bool dockA=BoardGraph.BottomAnchored(first,t);
+        bool dockB=second!=null && BoardGraph.BottomAnchored(second,t);
         if(!dockA && !dockB)return Curve(t,a,b);
 
         // Route beneath the lower of the two anchors. When the upper stem would

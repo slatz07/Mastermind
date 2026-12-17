@@ -7,7 +7,35 @@ namespace Mastermind.Tests;
 public class ConnectionTests
 {
     [TestMethod]
-    public void UndirectedLinksFollowBottomCentersThroughResizeAndCollapse()
+    public void StandaloneStringsKeepEdgeAndPinAnchorsRegardlessOfShape()
+    {
+        var slide=new Card{Kind=CardKind.Slide,Width=200,Height=100};
+        var group=new Card{Kind=CardKind.Group,X=400,Width=200,Height=100};
+        var left=new Pin{U=.25,V=.2};slide.Pins.Add(left);
+        var right=new Pin{U=.75,V=.8};group.Pins.Add(right);
+        var graph=new BoardGraph(new Board{Cards=[slide,group]});
+        foreach(var shape in Enum.GetValues<StringShape>())
+        {
+            var line=new ThreadLink{Shape=shape,From=new(slide.Id),To=new(group.Id)};
+            Assert.IsTrue(graph.TryLine(line,out var a,out var b));
+            Assert.AreEqual(new Vec(200,50),a);Assert.AreEqual(new Vec(400,50),b);
+            line.From=new(slide.Id,left.Id);line.To=new(group.Id,right.Id);
+            Assert.IsTrue(graph.TryLine(line,out var pinnedA,out var pinnedB));
+            Assert.AreEqual(new Vec(50,20),pinnedA);Assert.AreEqual(new Vec(550,80),pinnedB);
+        }
+    }
+
+    [TestMethod]
+    public void SavedCurveWithoutToolFlagRemainsAStandaloneString()
+    {
+        var line=Codec.Read<ThreadLink>("""{"Shape":"Curve","Sag":57,"Bend":0.6}""");
+        Assert.IsFalse(line.IsConnection);
+        Assert.IsFalse(BoardGraph.BottomAnchored(new Card{Kind=CardKind.Slide},line));
+        Assert.AreEqual(57d,line.Sag);Assert.AreEqual(.6,line.Bend);
+    }
+
+    [TestMethod]
+    public void UndirectedConnectionsFollowBottomCentersThroughResizeAndCollapse()
     {
         var slide=new Card{Kind=CardKind.Slide,X=12,Y=80,Width=200,Height=160};
         var group=new Card{Kind=CardKind.Group,X=410,Y=-110,Width=320,Height=140};
@@ -17,7 +45,7 @@ public class ConnectionTests
         var graph=new BoardGraph(board);
         foreach(var shape in Enum.GetValues<StringShape>())
         {
-            var line=new ThreadLink{Shape=shape,From=new(slide.Id,pin.Id),To=new(group.Id)};
+            var line=new ThreadLink{IsConnection=true,Shape=shape,From=new(slide.Id,pin.Id),To=new(group.Id)};
             Assert.IsTrue(graph.TryLine(line,out var a,out var b));
             Assert.AreEqual(new Vec(112,240),a);Assert.AreEqual(new Vec(570,30),b);
             slide.Width+=80;slide.Height+=60;
@@ -41,7 +69,7 @@ public class ConnectionTests
         var graph=new BoardGraph(new Board{Cards=[a,b]});
         foreach(var direction in new[]{Direction.Forward,Direction.Both})
         {
-            var line=new ThreadLink{From=new(a.Id),To=new(b.Id),Direction=direction};
+            var line=new ThreadLink{IsConnection=true,From=new(a.Id),To=new(b.Id),Direction=direction};
             graph.TryLine(line,out var start,out var end);
             Assert.AreEqual(new Vec(200,50),start);Assert.AreEqual(new Vec(400,50),end);
             line.From=new(a.Id,pin.Id);
@@ -55,7 +83,7 @@ public class ConnectionTests
             Assert.AreEqual(pinned,restored);
         }
         a.Kind=CardKind.Text;
-        graph.TryLine(new ThreadLink{From=new(a.Id,pin.Id),To=new(b.Id)},out var text,out var slide);
+        graph.TryLine(new ThreadLink{IsConnection=true,From=new(a.Id,pin.Id),To=new(b.Id)},out var text,out var slide);
         Assert.AreEqual(new Vec(40,30),text);
         Assert.AreEqual(new Vec(500,100),slide);
     }

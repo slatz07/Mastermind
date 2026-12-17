@@ -14,6 +14,7 @@ public partial class MainWindow
 
     private void BeginNumberEdit(Card card)
     {
+        if(Surface.Tool==BoardTool.NumberBubble)SetTool(BoardTool.Hand);
         if(OutlinePanel.IsVisible)ToggleOutline();
         if(!Surface.IsCardVisible(card) || !Surface.Viewport.Contains(card.Bounds.Center))Surface.FocusCard(card);
         editingBubble=card;

@@ -22,11 +22,11 @@
       <Button DockPanel.Dock="Bottom" Content="＋  New board" Tag="newboard" Click="Act" Style="{StaticResource Framed}" HorizontalContentAlignment="Left" Margin="0,12,3,0"/>
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><StackPanel>
         <DockPanel Margin="4,0,0,8"><TextBlock Text="WORKSPACE" Style="{StaticResource Eyebrow}" VerticalAlignment="Center"/><Button DockPanel.Dock="Right" HorizontalAlignment="Right" Content="＋" Tag="newnode" Click="Act" Padding="7,2" ToolTip="Add a project, folder or board"/></DockPanel>
-        <TreeView x:Name="NavTree" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItemChanged="TreeSelection" AllowDrop="True" PreviewMouseLeftButtonDown="TreeDown" PreviewMouseMove="TreeMove" Drop="TreeDrop"/>
+        <TreeView x:Name="NavTree" ScrollViewer.HorizontalScrollBarVisibility="Disabled" SelectedItemChanged="TreeSelection" AllowDrop="True" PreviewMouseLeftButtonDown="TreeDown" PreviewMouseMove="TreeMove" DragOver="TreeDragOver" DragLeave="TreeDragLeave" Drop="TreeDrop"/>
         <Border Height="1" Background="{DynamicResource Line}" Margin="4,20,4,16"/>
         <DockPanel Margin="4,0,4,7">
           <TextBlock x:Name="GroupCount" DockPanel.Dock="Right" Style="{StaticResource Eyebrow}"/>
-          <TextBlock Text="GROUPS" Style="{StaticResource Eyebrow}" ToolTip="Click a group to fit it in view. Drag its name onto another group to nest it."/>
+          <TextBlock Text="GROUPS" Style="{StaticResource Eyebrow}" ToolTip="Click to fit a group. Drag a name onto another to nest it without moving anything."/>
         </DockPanel>
         <StackPanel x:Name="GroupPanel"/>
         <TextBlock Text="TAGS" Style="{StaticResource Eyebrow}" Margin="4,20,0,9"/>
@@ -61,6 +61,14 @@
         <Button Content="Elements ▾" Tag="elements" Click="Act" ToolTip="Add cards, bubbles, notes, links, portals, pins or files"/>
         <Button Content="Group" Tag="group" Click="Act" ToolTip="Group the selection"/>
         <Button Content="Arrange Selected ▾" Tag="arrange" Click="Act" ToolTip="Arrange selected objects or all cards"/>
+        <StackPanel x:Name="BubbleMode" Orientation="Horizontal" Margin="6,0,0,0" Visibility="Collapsed">
+          <TextBlock Text="Next" VerticalAlignment="Center" Foreground="{DynamicResource StaticInk}" Margin="3,0,6,0"/>
+          <Border MinWidth="25" Height="25" Padding="5,0" CornerRadius="13" Background="#B93246" VerticalAlignment="Center">
+            <TextBlock x:Name="NextNumber" Foreground="White" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold"/>
+          </Border>
+          <Button x:Name="ExitBubbles" Content="Exit Number Bubbles" Tag="hand" Click="Act" Margin="8,1,1,1"
+                  Style="{StaticResource Primary}" ToolTip="Stop placing numbers and return to Hand (Esc)"/>
+        </StackPanel>
       </WrapPanel></Border>
       <Grid Grid.Row="2" ClipToBounds="True">
         <app:BoardSurface x:Name="Surface" AutomationProperties.Name="Visual board" Drop="FilesDropped" DragOver="FilesOver"/>

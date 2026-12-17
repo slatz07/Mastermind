@@ -36,11 +36,11 @@ public partial class MainWindow
                 var button=RailButton(group.Title,group.Collapsed?"⊞":depth==0?"▢":"↳");
                 button.Margin=new(Math.Min(48,depth*12),1,1,1);
                 button.Tag=group.Id;
-                button.ToolTip=group.Title+"\nClick to fit or drag onto another group to nest.";
+                button.ToolTip=group.Title+"\nClick to fit. Drag onto a group to nest without moving cards.";
                 button.Click+=(_,_)=>GoToGroup(group);
                 button.MouseRightButtonUp+=(_,e)=>{
                     GoToGroup(group);
-                    CanvasContext(group.Bounds.Center);e.Handled=true;
+                    ShowCardMenu(true);e.Handled=true;
                 };
                 EnableGroupDrop(button,group,byId);
                 GroupPanel.Children.Add(button);
@@ -92,9 +92,13 @@ public partial class MainWindow
         button.Drop+=(_,e)=>{
             button.ClearValue(BorderBrushProperty);e.Handled=true;
             if(Source(e) is not Card child)return;
-            vm.Edit("Nest group",w=>new BoardGraph(w.Board).AssignParent(child,group.Id));
-            GoToGroup(group);
+            NestFromSidebar(child,group);
         };
+    }
+    internal void NestFromSidebar(Card child,Card group)
+    {
+        // The sidebar edits membership only. The canvas owns position and size.
+        vm.Edit("Nest group",w=>new BoardGraph(w.Board).SetGroup(child,group.Id));
     }
     private void RefreshTree()
     {
@@ -106,7 +110,9 @@ public partial class MainWindow
                 var row=new StackPanel{Orientation=Orientation.Horizontal};
                 row.Children.Add(new TextBlock{Text=n.Kind switch{NodeKind.Project=>"◆",NodeKind.Folder=>"▱",_=>"▦"},Width=19,Foreground=Theme.Get("Accent"),VerticalAlignment=VerticalAlignment.Center});
                 row.Children.Add(new TextBlock{Text=n.Name,FontSize=12,FontWeight=n.Kind==NodeKind.Project?FontWeights.SemiBold:FontWeights.Normal,TextTrimming=TextTrimming.CharacterEllipsis,ToolTip=n.Name});
-                var item=new TreeViewItem{Tag=n,Header=row,IsExpanded=n.Expanded,IsSelected=n.Id==vm.State.ActiveBoard};
+                var header=new Border{Child=row,BorderThickness=new(0,2,0,2),BorderBrush=Brushes.Transparent,
+                    ToolTip=n.Name+"\nDrop at an edge to reorder, or in the middle to nest."};
+                var item=new TreeViewItem{Tag=n,Header=header,IsExpanded=n.Expanded,IsSelected=n.Id==vm.State.ActiveBoard};
                 item.Expanded+=(_,e)=>{if(e.OriginalSource==item&&!buildingTree){n.Expanded=true;vm.Dirty();}};
                 item.Collapsed+=(_,e)=>{if(e.OriginalSource==item&&!buildingTree){n.Expanded=false;vm.Dirty();}};
                 item.MouseRightButtonUp+=(_,e)=>{item.IsSelected=true;e.Handled=true;Menu(null,[("New sub-board","newboard"),("New folder","newfolder"),("Rename…","rename"),("Duplicate branch","dupnode"),("Delete branch…","delnode")]);};
@@ -151,12 +157,51 @@ public partial class MainWindow
         if(e.LeftButton!=MouseButtonState.Pressed||NavTree.SelectedItem is not TreeViewItem{Tag:Node n})return;
         var p=e.GetPosition(NavTree);if(Math.Abs(p.X-treeStart.X)+Math.Abs(p.Y-treeStart.Y)>10&&n.Kind!=NodeKind.Project)DragDrop.DoDragDrop(NavTree,new DataObject("Mastermind.Node",n.Id.ToString()),DragDropEffects.Move);
     }
-    private void TreeDrop(object sender,DragEventArgs e)
+    private Border? dropHeader;
+    private void ClearTreeDrop()
     {
-        if(e.Data.GetData("Mastermind.Node") is not string id||!Guid.TryParse(id,out var value))return;
-        var d=e.OriginalSource as DependencyObject;while(d!=null&&d is not TreeViewItem)d=VisualTreeHelper.GetParent(d);
-        if(d is not TreeViewItem{Tag:Node target})return;
-        try{vm.Edit("Move branch",w=>WorkspaceOps.Reparent(w,w.Nodes.First(n=>n.Id==value),target));}catch(Exception ex){Report(ex);}
+        if(dropHeader==null)return;
+        dropHeader.BorderBrush=Brushes.Transparent;
+        dropHeader.Background=null;
+        dropHeader.BorderThickness=new(0,2,0,2);
+        dropHeader.Padding=new(0);dropHeader=null;
+    }
+    private void TreeDragLeave(object sender,DragEventArgs e)=>ClearTreeDrop();
+    private void TreeDragOver(object sender,DragEventArgs e)=>HandleTreeDrag(e,false);
+    private void TreeDrop(object sender,DragEventArgs e)=>HandleTreeDrag(e,true);
+    private void HandleTreeDrag(DragEventArgs e,bool drop)
+    {
+        ClearTreeDrop();
+        e.Handled=true;e.Effects=DragDropEffects.None;
+        if(!Guid.TryParse(e.Data.GetData("Mastermind.Node") as string,out var id))return;
+        var source=vm.State.Nodes.FirstOrDefault(n=>n.Id==id);
+        var item=e.OriginalSource as DependencyObject;
+        while(item is Visual && item is not TreeViewItem)item=VisualTreeHelper.GetParent(item);
+        if(source==null || source.Kind==NodeKind.Project || item is not TreeViewItem{Tag:Node target,Header:Border header} || target.Id==id)return;
+        // Measure the header only. The enclosing item may span many expanded children.
+        double position=e.GetPosition(header).Y/Math.Max(1,header.ActualHeight);
+        bool before=target.Parent!=null && position<.25;
+        bool after=target.Parent!=null && position>.75;
+        var parent=before||after?vm.State.Nodes.First(n=>n.Id==target.Parent):target;
+        if(WorkspaceOps.Ancestors(vm.State,parent).Any(n=>n.Id==id))return;
+        e.Effects=DragDropEffects.Move;
+        if(!drop)
+        {
+            dropHeader=header;
+            if(before||after)
+            {
+                header.BorderBrush=Theme.Get("Accent");
+                header.BorderThickness=new(0,before?2:0,0,after?2:0);
+                header.Padding=new(0,after?2:0,0,before?2:0);
+            }
+            else header.Background=Theme.Get("Wash");
+            return;
+        }
+        vm.Edit("Move branch",w=>{
+            if(before||after)WorkspaceOps.MoveBeside(w,source,target,after);
+            else WorkspaceOps.Reparent(w,source,target);
+            parent.Expanded=true;
+        });
     }
     private void NewNode(string action)
     {

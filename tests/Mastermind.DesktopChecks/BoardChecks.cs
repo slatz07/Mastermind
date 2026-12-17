@@ -81,16 +81,23 @@ internal static partial class Program
         surface.IsolateGroup(group);
         Test(!vm.Board.Cards.Any(c=>c.GroupId==null && c!=group && surface.IsCardVisible(c)) && surface.IsCardVisible(slide),"Group isolation actually hides unrelated cards");
         surface.Isolate(0);
-        surface.SetTool(BoardTool.NumberBubble);surface.PlaceBubble(new(820,175));surface.PlaceBubble(new(820,236));
-        Test(surface.Primary?.Title=="2" && surface.Tool==BoardTool.Hand,"Numbering advances and returns to Hand");
+        var bubble=Menu("elements")[1];
+        bubble.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,bubble));
+        surface.PlaceBubble(new(820,175));surface.PlaceBubble(new(820,236));
+        var exit=(Button)win.FindName("ExitBubbles");
+        Test(surface.Primary?.Title=="2" && surface.Tool==BoardTool.NumberBubble && exit.IsVisible &&
+            ((TextBlock)win.FindName("NextNumber")).Text=="3","Number bubbles stay active and display the next value");
+        surface.Fit();Capture(win,FileIn("bubble-mode.png"));
         vm.Edit("Reset",w=>w.Board.NextBubble=1);surface.PlaceBubble(new(820,297));
-        Test(surface.Primary?.Title=="1","Reset affects the next bubble");
+        Test(surface.Primary?.Title=="1" && surface.Tool==BoardTool.NumberBubble,"Reset affects the next bubble during placement");
+        Click(exit);
+        Test(!exit.IsVisible && surface.Tool==BoardTool.Hand,"Exit Number Bubbles returns to Hand");
         await vm.FlushAsync();
         Test(new WorkspaceStore(root).Load()!.Board.NextBubble==2,"Per-board numbering survives SQLite reload");
         var other=vm.Board.Cards.Last(c=>c.Kind==CardKind.Slide);
         surface.SetTool(BoardTool.Connection);surface.ConnectionShape=StringShape.Brace;surface.Orientation=ConnectionOrientation.Vertical;
         surface.Connect(new(group.Id));surface.Connect(new(other.Id));
-        Test(surface.SelectedThread is {Shape:StringShape.Brace,Orientation:ConnectionOrientation.Vertical} && surface.Tool==BoardTool.Hand,"Vertical connection between group and slide returns to Hand");
+        Test(surface.SelectedThread is {IsConnection:true,Shape:StringShape.Brace,Orientation:ConnectionOrientation.Vertical} && surface.Tool==BoardTool.Hand,"Vertical connection between group and slide returns to Hand");
         surface.Select([group.Id]);surface.Fit();
         foreach(var theme in new[]{Appearance.Midnight,Appearance.Blackboard,Appearance.Corporate})
         {

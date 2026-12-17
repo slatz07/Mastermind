@@ -38,6 +38,14 @@ public static class WorkspaceOps
             throw new InvalidOperationException("A project stays at the root. A folder or board must have a parent outside its own branch.");
         node.Parent=target.Id;
     }
+    public static void MoveBeside(Workspace w,Node node,Node sibling,bool after)
+    {
+        if(node.Id==sibling.Id)return;
+        if(sibling.Parent is not Guid parent)throw new InvalidOperationException("Choose a board or folder inside a project.");
+        Reparent(w,node,w.Nodes.First(n=>n.Id==parent));
+        w.Nodes.Remove(node);
+        w.Nodes.Insert(w.Nodes.IndexOf(sibling)+(after?1:0),node);
+    }
     public static List<Node> Branch(Workspace w, Guid root)
     {
         var children=w.Nodes.ToLookup(n=>n.Parent);
