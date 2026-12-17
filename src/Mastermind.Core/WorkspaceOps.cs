@@ -114,6 +114,10 @@ public static class WorkspaceOps
             {
                 Require(c.Id!=Guid.Empty && objectIds.Add(c.Id),"Duplicate or empty card identifier.");
                 Require(c.FontSize is null or (>=6 and <=96),"Invalid text size.");
+                Require(c.Kind!=CardKind.Stamp || Enum.IsDefined(c.StampShape),"Invalid stamp shape.");
+                Require(c.Highlights!=null && c.Highlights.All(h=>h is {Regions.Count:>0} && Enum.IsDefined(h.Color)
+                    && h.Regions.All(r=>r.X>=0 && r.Y>=0 && r.W>0 && r.H>0 && r.Right<=1.000001 && r.Bottom<=1.000001)),
+                    "Invalid slide highlight.");
                 if(c.SourceId is Guid sourceId)Require(sourceIds.Contains(sourceId) && !string.IsNullOrEmpty(c.SlideKey),"Missing slide source or identity.");
                 Require(double.IsFinite(c.X)&&double.IsFinite(c.Y)&&double.IsFinite(c.Width)&&double.IsFinite(c.Height)&&c.Width>=20&&c.Height>=20,"Invalid card size or position.");
                 seen.Clear(); seen.Add(c.Id);

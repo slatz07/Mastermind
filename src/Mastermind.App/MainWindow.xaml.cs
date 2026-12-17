@@ -30,7 +30,10 @@ public partial class MainWindow:Window
         Surface.NumberEditRequested+=BeginNumberEdit;
         Surface.CameraChanged+=PositionNumberEditor;
         Surface.SizeChanged+=(_,_)=>PositionNumberEditor();
-        Surface.ToolChanged+=UpdateTools;
+        Surface.ToolChanged+=()=>{
+            noticeTimer.Stop();NoticeBox.Visibility=Visibility.Collapsed;
+            UpdateTools();
+        };
         vm.SceneChanged+=UpdateChrome;vm.SaveError+=Report;
         noticeTimer.Tick+=(_,_)=>{noticeTimer.Stop();NoticeBox.Visibility=Visibility.Collapsed;};
         watcher.Tick+=(_,_)=>CheckSources();watcher.Start();
@@ -71,7 +74,7 @@ public partial class MainWindow:Window
     private void UpdateChrome()
     {
         Theme.Apply(vm.State.Settings.Theme);
-        if(Surface.Tool is not (BoardTool.Hand or BoardTool.NumberBubble))Surface.SetTool(BoardTool.Hand);
+        if(Surface.Tool is not (BoardTool.Hand or BoardTool.NumberBubble or BoardTool.Highlight))Surface.SetTool(BoardTool.Hand);
         UpdateTools();ShowGroups();
         if(Recent.FirstOrDefault()!=vm.State.ActiveBoard){Recent.Remove(vm.State.ActiveBoard);Recent.Insert(0,vm.State.ActiveBoard);}
         Recent.RemoveAll(id=>vm.State.Nodes.All(n=>n.Id!=id || n.Board==null));if(Recent.Count>32)Recent.RemoveRange(32,Recent.Count-32);
@@ -109,6 +112,7 @@ public partial class MainWindow:Window
                 case "newproject":case "newfolder":case "newboard":NewNode(id);break;
                 case "rename":RenameNode();break;case "dupnode":vm.Edit("Duplicate branch",s=>WorkspaceOps.DuplicateBranch(s,CurrentNode));break;case "delnode":DeleteNode();break;
                 case "elements":Menu(anchor,[("Text Card","text"),("Number Bubble","bubble"),("Sticky Note","sticky"),("Web Link","link"),("Board Portal","portal"),("Pin","pin"),("Attach Files…","attachment")]);break;
+                case "lasso":SetTool(BoardTool.Lasso);break;
                 case "bubble":SetTool(BoardTool.NumberBubble);break;
                 case "editnumber":if(Surface.Primary is {Kind:CardKind.NumberBubble} bubble)BeginNumberEdit(bubble);break;
                 case "resetbubble":vm.Edit("Reset numbering",w=>w.Board.NextBubble=1);Notice("The next bubble will be 1.");break;
@@ -146,6 +150,7 @@ public partial class MainWindow:Window
     private void SetTool(BoardTool t)
     {
         Surface.SetTool(t);
+        if(t==BoardTool.Lasso)Notice("Drag around items to select them. Hold Shift to add to the selection.");
         if(t==BoardTool.String)Notice("Click a card or a pin, then click its destination.");if(t==BoardTool.Pin)Notice("Click a position on a card to add a pushpin.");
         if(t==BoardTool.NumberBubble)Notice("Click to place each number. Press Esc to finish.");
         if(t==BoardTool.Connection)Notice("Click the start and end of your connection.");
@@ -156,7 +161,11 @@ public partial class MainWindow:Window
     {
         BubbleMode.Visibility=Surface.Tool==BoardTool.NumberBubble?Visibility.Visible:Visibility.Collapsed;
         NextNumber.Text=vm.Board.NextBubble.ToString();
-        var active=Surface.Tool is BoardTool.Pin or BoardTool.NumberBubble?"elements":Surface.Tool.ToString().ToLowerInvariant();
+        var active=Surface.Tool switch
+        {
+            BoardTool.NumberBubble=>"elements", BoardTool.Stamp=>"connection",
+            _=>Surface.Tool.ToString().ToLowerInvariant()
+        };
         foreach(var button in Toolbar.Children.OfType<Button>())
         {
             bool on=Equals(button.Tag,active);
@@ -190,6 +199,9 @@ public partial class MainWindow:Window
             menu.Items.Add(item);
         }
         var arrow=new MenuItem{Header="Arrow"};arrow.Click+=(_,_)=>Choose(StringShape.Straight);menu.Items.Add(arrow);
+        menu.Items.Add(new Separator());
+        StampMenu(menu);
+        var pin=new MenuItem{Header="Pin"};pin.Click+=(_,_)=>SetTool(BoardTool.Pin);menu.Items.Add(pin);
         menu.IsOpen=true;
     }
     private void Menu(FrameworkElement? anchor,IEnumerable<(string Label,string Action)> entries)
@@ -211,7 +223,7 @@ public partial class MainWindow:Window
         }
         var actions=new List<(string,string)>{("Fit Selection","fitsel"),("Duplicate","duplicate"),("Bring to Front","front"),("Send to Back","behind"),("Group selection","group"),("Isolate connections","iso1"),("Delete…","delete")};
         if(card.Page!=null)actions.Insert(0,("Slice…","slice"));
-        actions.Insert(0,card.Kind switch{CardKind.Sticky or CardKind.Text=>("Edit","edittext"),CardKind.NumberBubble=>("Reset","resetbubble"),
+        actions.Insert(0,card.Kind switch{CardKind.Stamp=>("Edit Properties","properties"),CardKind.Sticky or CardKind.Text=>("Edit","edittext"),CardKind.NumberBubble=>("Reset","resetbubble"),
             CardKind.Slide=>("View Slide","inspect"),CardKind.File or CardKind.Pdf or CardKind.Image=>("Open File","inspect"),_=>("Open","inspect")});
         if(card.Kind==CardKind.NumberBubble)actions.Insert(0,("Edit Number","editnumber"));
         if(card.Kind==CardKind.Portal)actions.Insert(1,("Edit Board Portal Properties","properties"));
@@ -238,10 +250,11 @@ public partial class MainWindow:Window
         if(key==Key.Escape)
         {
             Surface.CancelGesture();
-            if(Surface.Tool!=BoardTool.NumberBubble)Surface.Isolate(0);
+            if(Surface.Tool is not (BoardTool.NumberBubble or BoardTool.Highlight or BoardTool.Lasso or BoardTool.Stamp))Surface.Isolate(0);
             SetTool(BoardTool.Hand);e.Handled=true;return;
         }
         if(Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or ComboBox)return;
+        if(!ctrl && !alt && key==Key.L){e.Handled=true;SetTool(BoardTool.Lasso);return;}
         if(key==Key.Enter && Keyboard.FocusedElement is Button)return;
         if(key==Key.F6)
         {

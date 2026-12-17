@@ -14,7 +14,7 @@ try {
     & dotnet tests/Mastermind.Tests/bin/Release/net10.0/Mastermind.Tests.dll
     if ($LASTEXITCODE -ne 0) { throw "Core and integration tests exited with $LASTEXITCODE." }
     $qa = Join-Path $root ('artifacts/checks-' + [guid]::NewGuid().ToString('N'))
-    $desktop = 'tests/Mastermind.DesktopChecks/bin/Release/net10.0-windows/Mastermind.DesktopChecks.dll'
+    $desktop = 'tests/Mastermind.DesktopChecks/bin/Release/net10.0-windows10.0.19041.0/Mastermind.DesktopChecks.dll'
     $desktopArgs = @('--workspace',$qa)
     if ($Office) { $desktopArgs += '--word-check' }
     & dotnet $desktop @desktopArgs

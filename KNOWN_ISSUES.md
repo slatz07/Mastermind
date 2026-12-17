@@ -4,6 +4,7 @@
 | --- | --- |
 | Windows and Office | The packaged app targets Windows x64. Native PowerPoint rendering and legacy conversion need desktop PowerPoint. DOCX import requires desktop Word in an interactive session. PDF and TXT import and board export run without Office. |
 | Document pages | Pages and slices are images. Word comments belong to the source page and stay available on its slices. Document slides can use image-based presentation export. |
+| Highlighting | Selection snaps to recognized words. Image-based slides use installed Windows OCR languages. Recognition and reading order can vary with image clarity, typeface and columns. Highlights belong to the board and stay at their original relative positions if a presentation refresh moves the text. They appear in board exports and leave the original files and presentation paths unchanged. |
 | Board snapshots | PDF and Word show a single image of the board. Large layouts scale to at most 6,500 pixels on either side and 24 megapixels total. Use the native board file for editable objects and full-size slide previews. |
 | Renderers | The bundled sample and supported full-frame JPEG decks work directly. A matching slide-sized PDF provides previews for a general editable .pptx without Office. Automatic LibreOffice conversion is outside this release. |
 | Matching a PDF | Page count and dimensions are checked. Two PDFs can have the same count and dimensions. Choose the PDF exported from the same version and in the same order. |

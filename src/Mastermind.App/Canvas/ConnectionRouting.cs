@@ -8,7 +8,7 @@ public sealed partial class BoardSurface
     private void DrawLinePreview(DrawingContext dc)
     {
         if(pending is Endpoint e && graph.Items.TryGetValue(e.CardId,out var start))
-            dc.DrawGeometry(null,PenOf(Theme.Get("Accent"),2),PreviewLine(e,start));
+            dc.DrawGeometry(null,PenOf(Theme.Get("CanvasAccent"),2),PreviewLine(e,start));
     }
 
     private StreamGeometry PreviewLine(Endpoint from,Card start)

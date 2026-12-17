@@ -31,17 +31,25 @@ PDF pages fit the available space on the board and in **View Slide**. Zooming in
 
 New slides appear in nearby open space. Drag any selected slide to move the entire batch. To split a page, right-click it and choose **Slice**, or use the **Details Dashboard**. Click to place one or more horizontal cuts and click a line again to remove it. Choose **Slice** to make individual slides. **Ctrl+Z** restores the original page, pins, strings and presentation paths in one step.
 
+## Highlight slide text
+
+Select a slide and choose **Highlight Text** in the **Details Dashboard** or in **View Slide**. Drag from the first word to the last. Choose **Neon Yellow** (the default) or **Neon Green**. Keep dragging across other passages to add marks, then choose **Done Highlighting** or press Escape.
+
+Mastermind uses embedded text on imported PDF pages where available. On image-based slides it reads the rendered page locally with Windows text recognition. Each mark stays aligned as you zoom, resize or slice the page. Use **Clear highlights** to remove the marks on one slide or **Ctrl+Z** on the board to undo a single change.
+
 ## Organize a board
 
 | Action | Control |
 | --- | --- |
 | Navigate and move | **Hand** is the default. Drag blank space to pan or drag a card to move it. Ctrl-click or Shift-click extends the selection. Choose **Select** to draw a selection rectangle. |
+| Lasso items | Right-drag around the centers of the items you want. Release to close the loop. You can also choose **Lasso** and left-drag. Hold Shift or Ctrl to add to the selection. A short right-click opens the usual menu. |
 | Rename a board | Click its title above the toolbar. Press Enter or click away to save. Escape cancels. |
 | Resize or layer | Drag the lower-right handle. Right-click for layer order, duplicate or fit selection. |
 | Draw a string | Choose **String** and click two cards or pins. Strings follow the card edges or the exact pins you choose with **Elements → Pin**. Edit the line, sag, color and label from the **Details Dashboard**. |
 | Connect slides or groups | Under **Connection**, **Curve**, **Bracket** and **Brace / Curly Bracket** attach at each bottom center. Click the shape name for horizontal or use its submenu for either orientation. **Arrow** can attach to an edge or a pin. Connection previews and finished lines pass under slides. |
 | Follow a relationship | Select a connected card and choose **Isolate connections** for direct neighbors, two levels or the connected cluster. Escape exits. |
-| Move a group | Select cards and choose **Group**. Drag the container to move its members. Drop a card into a group to join it. Alt-drag temporarily disables snapping and membership changes. |
+| Move a group | Drag the six dots beside the group name to move the group and its members. Dragging the colored background leaves everything in place. Drag individual cards to move them or drop them into a group. Alt-drag temporarily disables snapping and membership changes. |
+| Stamp the board | Choose **Connection → Stamp**. Keep **Hollow** or choose **Full**, pick a shape and click on the board. Drag any corner to resize. Right-click **Edit Properties** to change fill or color using the swatches, color wheel or HEX field. |
 | Navigate groups | Click a group on the board or its name under **Groups** to fit it in view. The sidebar also lists hidden groups. Selecting one reveals it and expands its parents. Double-click a group on the board to collapse or expand it. |
 | Nest groups | Drag one name onto another under **Groups** to change membership and keep all positions and sizes. On the canvas, drag a group fully inside a larger one to nest it. Partially overlapping groups can stay independent. |
 | Manage group contents | Right-click a group to isolate it, edit properties or choose **Edit Ties**. Uncheck the members filter to find items outside the group. **Remove from group** detaches items. **Cut All Ties** deletes strings owned by the group and its subgroups when you save. Escape exits isolation. |
@@ -54,6 +62,10 @@ New slides appear in nearby open space. Drag any selected slide to move the enti
 | Organize the hierarchy | Use the sidebar **+** or a node's context menu for projects, folders and boards. Drop a board or folder near a row's upper or lower edge to place it above or below that row. Drop in the middle to nest it. |
 | Tag and search | Enter comma-separated tags in **Edit properties**. Use `Cognition > Memory` for nested tags. Click one or more tags to highlight matches. Settings can hide unmatched cards. |
 | Use the outline | **Outline** shows the project hierarchy, cards and groups. Double-click or press Enter to open an item. F2 edits the selected item. |
+
+## Appearance
+
+Open **Settings → Appearance** to choose Paper, Corporate, Cherry Chocolate, Midnight, Galaxy, Cork, Blackboard, Glass, Ruby, Sapphire, Emerald, Bubblegum, Mint Chocolate or Lavender. Existing workspaces keep their previous colors. The former Midnight palette is now **Cherry Chocolate** and the former Blackboard palette is **Emerald**.
 
 ## View, refresh and export
 
@@ -85,7 +97,7 @@ Mastermind autosaves to `%LOCALAPPDATA%\Mastermind`. The folder contains `master
 | Ctrl+Z / Ctrl+Y | Undo / redo |
 | Ctrl+C / Ctrl+X / Ctrl+V / Ctrl+D | Copy / cut / paste board objects or a copied image / duplicate |
 | Ctrl+A / Delete | Select visible cards / delete selection |
-| V / H / C / P / N / Ctrl+G | Select / hand / string / pin / sticky note / group |
+| V / H / C / L / P / N / Ctrl+G | Select / hand / string / lasso / pin / sticky note / group |
 | Mouse wheel / + / − / F | Zoom around the pointer / zoom in / zoom out / fit board |
 | Space+drag / middle-drag / arrow keys | Pan |
 | Page Up / Page Down on canvas | Select previous / next object |
@@ -95,7 +107,7 @@ Mastermind autosaves to `%LOCALAPPDATA%\Mastermind`. The folder contains `master
 
 ## Build from source
 
-Open the project root or the ZIP's **Source** folder in VS Code or Visual Studio. Use a Windows x64 machine with a .NET 10 SDK and access to the project's NuGet dependencies. Prebuilt sample files and the PDF renderer are included.
+Open the project root or the ZIP's **Source** folder in VS Code or Visual Studio. Use Windows 10 build 19041 or newer on x64 with a .NET 10 SDK and access to the project's NuGet dependencies, including the Windows SDK targeting pack. Prebuilt sample files and the PDF renderer are included.
 
 ```powershell
 dotnet build Mastermind.slnx -c Release

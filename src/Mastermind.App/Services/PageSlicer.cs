@@ -33,6 +33,18 @@ internal static class PageSlicer
             part.Title=original.Title+" · "+(i+1);
             part.Asset=Images.StorePng(crop,vault);part.Thumbnail=Images.StoreThumbnail(crop,vault);
             part.Aspect=(double)crop.PixelWidth/crop.PixelHeight;
+            part.Highlights.Clear();
+            foreach(var mark in original.Highlights)
+            {
+                var regions=new List<Box>();
+                foreach(var r in mark.Regions)
+                {
+                    var first=Math.Max(start,r.Y*height);
+                    var last=Math.Min(end,r.Bottom*height);
+                    if(last>first)regions.Add(new(r.X,(first-start)/(end-start),r.W,(last-first)/(end-start)));
+                }
+                if(regions.Count>0)part.Highlights.Add(new(mark.Color,regions));
+            }
             part.Height=Math.Max(45,part.Width/part.Aspect+36);
             part.Y=top;top+=part.Height+12;
             part.Pins.Clear();

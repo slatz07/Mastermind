@@ -4,13 +4,48 @@ using System.Text.Json.Serialization;
 namespace Mastermind.Core;
 
 public enum NodeKind { Project, Folder, Board }
-public enum CardKind { Slide, Sticky, Text, Group, Portal, Image, Pdf, File, Link, NumberBubble }
+public enum CardKind { Slide, Sticky, Text, Group, Portal, Image, Pdf, File, Link, NumberBubble, Stamp }
+public enum StampShape { Heart, Star, LightningBolt, Diamond, Exclamation, DoubleExclamation }
 public enum StringShape { Yarn, Straight, Curve, Bracket, Brace }
 public enum ConnectionOrientation { Horizontal, Vertical }
 public enum StringPattern { Solid, Dashed, Dotted }
 public enum Direction { Undirected, Forward, Both }
 public enum LayoutKind { Grid, Horizontal, Vertical, Deck, InsideGroup }
-public enum Appearance { Paper, Midnight, Cork, Blackboard, Corporate }
+// Keep the original numeric IDs for workspaces saved before 0.5.
+public enum Appearance
+{
+    Paper, CherryChocolate, Cork, Emerald, Corporate,
+    Midnight, Galaxy, Blackboard, Glass, Ruby, Sapphire, Bubblegum, MintChocolate, Lavender
+}
+
+internal sealed class AppearanceConverter : JsonConverter<Appearance>
+{
+    public override Appearance Read(ref Utf8JsonReader reader,Type type,JsonSerializerOptions options)
+    {
+        if(reader.TokenType==JsonTokenType.Number && reader.TryGetInt32(out var id) && Enum.IsDefined((Appearance)id))
+            return (Appearance)id;
+        var name=reader.GetString()?.Trim();
+        return name?.ToUpperInvariant() switch
+        {
+            "MIDNIGHT"=>Appearance.CherryChocolate,
+            "BLACKBOARD"=>Appearance.Emerald,
+            "MIDNIGHTBLUE"=>Appearance.Midnight,
+            "BLACKBOARDWOOD"=>Appearance.Blackboard,
+            "LILAC"=>Appearance.Lavender,
+            _ when Enum.TryParse<Appearance>(name,true,out var value) && Enum.IsDefined(value)=>value,
+            _=>throw new JsonException("Invalid workspace appearance.")
+        };
+    }
+
+    // Two names were reused, so write distinct keys for their new palettes.
+    public override void Write(Utf8JsonWriter writer,Appearance value,JsonSerializerOptions options)=>
+        writer.WriteStringValue(value switch
+        {
+            Appearance.Midnight=>"MidnightBlue",
+            Appearance.Blackboard=>"BlackboardWood",
+            _=>value.ToString()
+        });
+}
 
 public readonly record struct Vec(double X, double Y)
 {
@@ -63,16 +98,22 @@ public sealed class Pin
     public string Color { get; set; } = "#B93246";
 }
 public sealed record DocumentPage(string Source, string[] Comments, double PdfTop=0, double PdfBottom=1);
+public enum HighlightColor { NeonYellow, NeonGreen }
+// Regions are in fractions of the source image, independent of the card and viewport.
+public sealed record TextHighlight(HighlightColor Color,List<Box> Regions);
 public sealed class Card
 {
     public Guid Id { get; set; } = Guid.NewGuid();
     public CardKind Kind { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public StampShape StampShape { get; set; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)] public bool StampFull { get; set; }
     public string Title { get; set; } = "";
     public string Body { get; set; } = "";
     public string? RichText { get; set; }
     public string? FontColor { get; set; }
     public double? FontSize { get; set; }
     public DocumentPage? Page { get; set; }
+    public List<TextHighlight> Highlights { get; set; } = [];
     public string Color { get; set; } = "#B93246";
     public string BorderColor { get; set; } = "#B93246";
     public double Opacity { get; set; } = .12;
@@ -159,6 +200,7 @@ public sealed class DeckSource
 }
 public sealed class Preferences
 {
+    [JsonConverter(typeof(AppearanceConverter))]
     public Appearance Theme { get; set; }
     public bool Grid { get; set; } = true;
     public bool Snap { get; set; } = true;

@@ -14,7 +14,7 @@ $publish = @('publish', (Join-Path $root 'src/Mastermind.App/Mastermind.App.cspr
     '-o',$Destination,'--disable-build-servers','-m:1','-p:DebugType=None','-p:DebugSymbols=false')
 foreach ($source in $PackageSources) { $publish += @('--source',$source) }
 if ($Version) { $publish += "-p:Version=$Version" }
-if ($RuntimeFrameworkVersion) { $publish += "-p:RuntimeFrameworkVersion=$RuntimeFrameworkVersion" }
+if ($RuntimeFrameworkVersion) { $publish += "-p:MastermindRuntimeVersion=$RuntimeFrameworkVersion" }
 & dotnet @publish
 if ($LASTEXITCODE -ne 0) { throw "dotnet publish exited with $LASTEXITCODE." }
 

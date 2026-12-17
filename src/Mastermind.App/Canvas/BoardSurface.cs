@@ -6,7 +6,7 @@ using System.Windows.Threading;
 
 namespace Mastermind.App;
 
-public enum BoardTool { Hand, Select, String, Connection, Pin, NumberBubble }
+public enum BoardTool { Hand, Select, String, Lasso, Connection, Pin, NumberBubble, Stamp, Highlight }
 public sealed partial class BoardSurface : FrameworkElement
 {
     public WorkspaceViewModel Vm {get;private set;}=null!;
@@ -74,6 +74,7 @@ public sealed partial class BoardSurface : FrameworkElement
         Selected.IntersectWith(B.Cards.Where(IsCardVisible).Select(c=>c.Id));
         SelectedThread=B.Threads.FirstOrDefault(t=>t.Id==SelectedThread?.Id && IsLinkVisible(t) && graph.TryLine(t,out _,out _));
         SelectedPin=Primary?.Pins.FirstOrDefault(p=>p.Id==SelectedPin?.Id);
+        CheckHighlightTarget();
         foreach(var item in B.Cards.Where(IsCardVisible))
         {
             cards.Add(item,item.Bounds.Pad(9));
@@ -84,11 +85,15 @@ public sealed partial class BoardSurface : FrameworkElement
     }
     public void SetTool(BoardTool tool)
     {
-        CancelGesture();Tool=tool;pending=null;Cursor=tool switch{BoardTool.Hand=>Cursors.Hand,BoardTool.Select=>Cursors.Arrow,_=>Cursors.Cross};ToolChanged?.Invoke();InvalidateVisual();
+        CancelGesture();Tool=tool;pending=null;
+        if(tool!=BoardTool.Highlight)highlighter?.Stop();
+        Cursor=ToolCursor;ToolChanged?.Invoke();InvalidateVisual();
     }
+    private Cursor ToolCursor=>Tool switch{BoardTool.Hand=>Cursors.Hand,BoardTool.Select=>Cursors.Arrow,BoardTool.Highlight=>Cursors.IBeam,_=>Cursors.Cross};
     public void Select(IEnumerable<Guid> ids)
     {
-        Selected.Clear();Selected.UnionWith(ids);SelectedThread=null;SelectedPin=null;SelectionChanged?.Invoke();InvalidateVisual();
+        Selected.Clear();Selected.UnionWith(ids);SelectedThread=null;SelectedPin=null;
+        CheckHighlightTarget();SelectionChanged?.Invoke();InvalidateVisual();
         System.Windows.Automation.AutomationProperties.SetName(this,Primary is Card c?$"Visual board, {c.Kind}, {c.Title}":"Visual board");
     }
     public void SelectAdjacent(int step)
@@ -263,14 +268,15 @@ public sealed partial class BoardSurface : FrameworkElement
         if(Tool==BoardTool.Connection)DrawLinePreview(dc);
         foreach(var c in visible.Where(c=>c.Kind!=CardKind.Group||c.Collapsed).OrderBy(RaisedWhileDragging).ThenBy(c=>c.Z).ThenBy(c=>order[c.Id]))DrawCard(dc,c);
         if(Tool==BoardTool.String)DrawLinePreview(dc);
-        if(gesture=="marquee")dc.DrawRectangle(Theme.Alpha("#AE4657",.10),PenOf(Theme.Get("Accent"),1/Cam.Zoom),RectOf(Box.From(startWorld,pointer)));
-        if(guideX is double x)dc.DrawLine(PenOf(Theme.Get("Accent"),1/Cam.Zoom),new(x,view.Y),new(x,view.Bottom));
-        if(guideY is double y)dc.DrawLine(PenOf(Theme.Get("Accent"),1/Cam.Zoom),new(view.X,y),new(view.Right,y));
+        if(IsLasso)DrawLasso(dc);
+        if(gesture=="marquee")dc.DrawRectangle(Theme.Get("CanvasTint"),PenOf(Theme.Get("CanvasAccent"),1/Cam.Zoom),RectOf(Box.From(startWorld,pointer)));
+        if(guideX is double x)dc.DrawLine(PenOf(Theme.Get("CanvasAccent"),1/Cam.Zoom),new(x,view.Y),new(x,view.Bottom));
+        if(guideY is double y)dc.DrawLine(PenOf(Theme.Get("CanvasAccent"),1/Cam.Zoom),new(view.X,y),new(view.Right,y));
         dc.Pop();
         if(B.Cards.Count==0)
         {
-            Text(dc,"Start your board",new(40,44),28,Theme.Get("Ink"),400,48,true);
-            Text(dc,"Drop a PowerPoint here or add your first card.",new(41,94),15,Theme.Get("Muted"),420,52);
+            Text(dc,"Start your board",new(40,44),28,Theme.Get("CanvasInk"),400,48,true);
+            Text(dc,"Drop a PowerPoint here or add your first card.",new(41,94),15,Theme.Get("CanvasMuted"),420,52);
         }
     }
     private void DrawLink(DrawingContext dc,ThreadLink t,Vec a,Vec b)
@@ -304,7 +310,9 @@ public sealed partial class BoardSurface : FrameworkElement
     {
         var box=c.Bounds;var r=RectOf(box);var ink=Theme.Get("Ink");var muted=Theme.Get("Muted");var border=Theme.Get("Line");
         bool selected=!exporting && Selected.Contains(c.Id);dc.PushOpacity(Dim(c)?.19:1);
-        if(c.Kind==CardKind.NumberBubble)
+        if(c.Kind==CardKind.Stamp)
+            dc.DrawDrawing(StampDrawing(c.StampShape,c.StampFull,Theme.Brush(c.Color),r));
+        else if(c.Kind==CardKind.NumberBubble)
         {
             dc.DrawEllipse(Theme.Brush(c.Color),PenOf(Brushes.White,2),Pt(box.Center),r.Width/2,r.Height/2);
             var label=new FormattedText(c.Title,CultureInfo.InvariantCulture,FlowDirection.LeftToRight,
@@ -315,8 +323,11 @@ public sealed partial class BoardSurface : FrameworkElement
         {
             var outline=PenOf(Theme.Alpha(c.BorderColor,.5),1.35);outline.DashStyle=DashStyles.Dash;
             dc.DrawRoundedRectangle(Theme.Alpha(c.Color,c.Opacity),outline,r,12,12);
-            dc.DrawEllipse(Theme.Brush(c.Color),null,new Point(r.Left+19,r.Top+22),4,4);
-            Text(dc,c.Title,new(r.Left+32,r.Top+11),c.TextSize,c.Opacity>=.3?Theme.Contrast(c.Color,c.Opacity):ink,r.Width-52,c.TextSize*1.45,true);
+            var grip=c.Opacity>=.3?Theme.Contrast(c.Color,c.Opacity):Theme.Get("CanvasInk");
+            if(!exporting)for(int i=0;i<6;i++)
+                dc.DrawEllipse(grip,null,new Point(r.Left+16+(i%2)*5,r.Top+17+(i/2)*5),1.5,1.5);
+            var inset=exporting?14:32;
+            Text(dc,c.Title,new(r.Left+inset,r.Top+11),c.TextSize,grip,r.Width-inset-20,c.TextSize*1.45,true);
         }
         else
         {
@@ -336,7 +347,7 @@ public sealed partial class BoardSurface : FrameworkElement
                     : images.Get(c.Thumbnail??c.Asset,pdf.HasValue && c.Thumbnail!=null);
                 if(image!=null)
                 {
-                    var fit=Images.Fit(preview,pdf?.ImportedAspect??(double)image.PixelWidth/image.PixelHeight);
+                    var fit=c.Kind==CardKind.Slide?SlideFit(c):Images.Fit(preview,pdf?.ImportedAspect??(double)image.PixelWidth/image.PixelHeight);
                     if(pdf is PdfView page)
                     {
                         if(exporting)
@@ -347,6 +358,7 @@ public sealed partial class BoardSurface : FrameworkElement
                         else image=pdfPreviews.Get(page,image,fit.Width*Cam.Zoom*VisualTreeHelper.GetDpi(this).DpiScaleX);
                     }
                     dc.DrawImage(image,fit);
+                    if(c.Kind==CardKind.Slide)HighlightSession.Draw(dc,c,fit,exporting?null:highlighter);
                 }
                 else Text(dc,"Preview unavailable",new(r.X+14,r.Y+14),13,muted,preview.Width-22);
                 dc.Pop();dc.DrawLine(PenOf(border,1),new(r.X,r.Bottom-36),new(r.Right,r.Bottom-36));
@@ -374,10 +386,11 @@ public sealed partial class BoardSurface : FrameworkElement
                 Text(dc,c.Body.Length>0?c.Body:c.FileName??c.Link??"",new(r.X+16,r.Y+top),c.TextSize,muted,r.Width-30,r.Height-top-8);
             }
         }
-        if(selected)
+        if(selected && c.Kind==CardKind.Stamp)DrawStampHandles(dc,r);
+        else if(selected)
         {
-            dc.DrawRoundedRectangle(null,PenOf(Theme.Get("Accent"),2/Cam.Zoom),r,8,8);
-            dc.DrawRectangle(Theme.Get("Panel"),PenOf(Theme.Get("Accent"),1.6/Cam.Zoom),new Rect(r.Right-5/Cam.Zoom,r.Bottom-5/Cam.Zoom,9/Cam.Zoom,9/Cam.Zoom));
+            dc.DrawRoundedRectangle(null,PenOf(Theme.Get("CanvasAccent"),2/Cam.Zoom),r,8,8);
+            dc.DrawRectangle(Theme.Get("Panel"),PenOf(Theme.Get("CanvasAccent"),1.6/Cam.Zoom),new Rect(r.Right-5/Cam.Zoom,r.Bottom-5/Cam.Zoom,9/Cam.Zoom,9/Cam.Zoom));
         }
         if(!c.Collapsed)foreach(var p in c.Pins)
         {

@@ -9,7 +9,17 @@ internal sealed class InspectorWindow:Window
 {
     private readonly WorkspaceViewModel vm;
     private Card card;
-    private readonly Image image=new(){Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
+    private sealed class HighlightImage(InspectorWindow viewer):Image
+    {
+        protected override void OnRender(DrawingContext dc)
+        {
+            base.OnRender(dc);
+            if(Source!=null&&viewer.card.Kind==CardKind.Slide)
+                HighlightSession.Draw(dc,viewer.card,new Rect(RenderSize),viewer.highlight);
+        }
+    }
+    private readonly HighlightImage image;
+    private HighlightSession? highlight;
     private readonly ScrollViewer viewport=new(){HorizontalScrollBarVisibility=ScrollBarVisibility.Auto,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,
         HorizontalContentAlignment=HorizontalAlignment.Center,VerticalContentAlignment=VerticalAlignment.Center,Background=Theme.Get("CanvasPaper"),BorderThickness=new(0),Padding=new(0)};
     private readonly PdfPreviewCache pdfPreviews;
@@ -30,16 +40,54 @@ internal sealed class InspectorWindow:Window
         Button("Save changes",Save);Button("Close",Close);
         var right=new ScrollViewer{Content=properties,Width=285,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};DockPanel.SetDock(right,Dock.Right);root.Children.Add(right);
         pdfPreviews=new(vm.Vault,()=>SetZoom(zoom));
+        image=new(this){Stretch=Stretch.Uniform,HorizontalAlignment=HorizontalAlignment.Center,VerticalAlignment=VerticalAlignment.Center};
         RenderOptions.SetBitmapScalingMode(image,BitmapScalingMode.HighQuality);
         viewport.Content=image;root.Children.Add(viewport);
         DpiChanged+=(_,_)=>SetZoom(zoom);
-        Closed+=(_,_)=>pdfPreviews.BeginFrame();
+        Closed+=(_,_)=>{DetachHighlight();pdfPreviews.BeginFrame();};
         viewport.SizeChanged+=(_,_)=>SetZoom(zoom);viewport.PreviewMouseWheel+=(_,e)=>{SetZoom(zoom*Math.Pow(1.15,e.Delta/120d));e.Handled=true;};
-        viewport.PreviewMouseLeftButtonDown+=(_,e)=>{drag=e.GetPosition(viewport);sx=viewport.HorizontalOffset;sy=viewport.VerticalOffset;viewport.CaptureMouse();};
+        // The image handles text drags first. Other drags bubble to the viewport for panning.
+        image.MouseLeftButtonDown+=(_,e)=>{
+            if(highlight is not {Active:true} session)return;
+            e.Handled=true;
+            session.Begin(e.GetPosition(image),new Rect(image.RenderSize));
+            if(session.Dragging&&!image.CaptureMouse())session.CancelDrag();
+        };
+        image.MouseMove+=(_,e)=>{
+            if(highlight is {Dragging:true} session)session.Extend(e.GetPosition(image),new Rect(image.RenderSize));
+        };
+        image.MouseLeftButtonUp+=(_,e)=>{
+            if(!image.IsMouseCaptured)return;
+            e.Handled=true;
+            try {highlight?.Finish(e.GetPosition(image),new Rect(image.RenderSize));}
+            finally {image.ReleaseMouseCapture();}
+        };
+        image.LostMouseCapture+=(_,_)=>highlight?.CancelDrag();
+        viewport.MouseLeftButtonDown+=(_,e)=>{drag=e.GetPosition(viewport);sx=viewport.HorizontalOffset;sy=viewport.VerticalOffset;viewport.CaptureMouse();};
         viewport.PreviewMouseMove+=(_,e)=>{if(drag is Point p){var current=e.GetPosition(viewport);viewport.ScrollToHorizontalOffset(sx+p.X-current.X);viewport.ScrollToVerticalOffset(sy+p.Y-current.Y);}};
-        viewport.PreviewMouseLeftButtonUp+=(_,_)=>{drag=null;viewport.ReleaseMouseCapture();};
-        Closing+=(_,e)=>{if(!ResolveChanges())e.Cancel=true;};KeyDown+=(_,e)=>{if(e.Key==Key.Escape)Close();};
+        viewport.PreviewMouseLeftButtonUp+=(_,_)=>{if(drag!=null)viewport.ReleaseMouseCapture();};
+        viewport.LostMouseCapture+=(_,_)=>drag=null;
+        Closing+=(_,e)=>{if(!ResolveChanges())e.Cancel=true;};
+        PreviewKeyDown+=(_,e)=>{
+            if(e.Key!=Key.Escape)return;
+            e.Handled=true;
+            if(highlight is {Active:true} session)session.Stop();
+            else Close();
+        };
         ShowCard();
+    }
+    private void HighlightChanged()
+    {
+        var active=highlight?.Active==true;
+        image.Cursor=active?Cursors.IBeam:null;
+        if(!active&&image.IsMouseCaptured)image.ReleaseMouseCapture();
+    }
+    private void DetachHighlight()
+    {
+        if(highlight==null)return;
+        highlight.Stop();
+        highlight.Changed-=HighlightChanged;
+        highlight=null;
     }
     private bool ResolveChanges()
     {
@@ -67,11 +115,18 @@ internal sealed class InspectorWindow:Window
     }
     private void ShowCard()
     {
+        DetachHighlight();
         Title=card.Title+" — Mastermind";properties.Children.Clear();image.Source=original=null;
         if(card.Asset!=null&&File.Exists(vm.Vault.Resolve(card.Asset)))image.Source=original=Images.Read(vm.Vault.Resolve(card.Asset));
         else properties.Children.Add(new TextBlock{Text="The managed image is missing. Refresh the source presentation to restore it.",TextWrapping=TextWrapping.Wrap});
         properties.Children.Add(new TextBlock{Text=card.Title,FontSize=22,FontWeight=FontWeights.SemiBold,TextWrapping=TextWrapping.Wrap});
         var src=vm.State.Sources.FirstOrDefault(s=>s.Id==card.SourceId);properties.Children.Add(EditorDialog.Caption(src==null?card.FileName??"Image":Path.GetFileName(src.Path)+"  ·  Slide "+card.SlideNumber));
+        if(card.Kind==CardKind.Slide&&original!=null)
+        {
+            highlight=new HighlightSession(vm,card,image.InvalidateVisual);
+            highlight.Changed+=HighlightChanged;
+            properties.Children.Add(highlight.Controls());
+        }
         if(card.Page is DocumentPage page)
         {
             if(page.Comments.Length>0)properties.Children.Add(EditorDialog.Caption("Page comments"));

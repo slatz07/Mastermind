@@ -65,7 +65,10 @@ internal static partial class Program
             editTimer.Start();open();editTimer.Stop();await Dispatcher.Yield();if(failure!=null)throw failure;
         }
         Test(surface.Tool==BoardTool.Hand,"Hand is active when the application opens");
-        Test(((WrapPanel)win.FindName("Toolbar")).Children.OfType<Button>().Select(b=>b.Tag.ToString()).SequenceEqual(["hand","select","string","connection","elements","group","arrange"]),"Board tools in requested order");
+        var toolbar=(WrapPanel)win.FindName("Toolbar");
+        Test(toolbar.Children.Cast<FrameworkElement>().Select(b=>b is Border?"|":b.Tag?.ToString()??"mode").SequenceEqual(
+            ["hand","select","string","lasso","|","connection","elements","|","pin","|","group","arrange","mode"]),
+            "The Lasso and Pin tools have the original toolbar dividers");
         Act("elements");
         var elements=PresentationSource.CurrentSources.OfType<PresentationSource>().SelectMany(p=>Children<ContextMenu>(p.RootVisual)).First();
         var entries=elements.Items.OfType<MenuItem>().ToArray();
@@ -99,6 +102,10 @@ internal static partial class Program
         await VerifyBoardStacking(win,vm,surface,root,Dialog);
         VerifyClipboard(win,vm,surface);
         VerifyConnectionLayers(vm,surface);
+        await VerifyStamps(win,vm,surface,root,Dialog);
+        await VerifySlideText(vm,root);
+        await VerifyLasso(win,vm,surface,root);
+        await VerifyHighlights(win,vm,surface,root);
         var large=Workspace.Empty("Performance check");for(int i=0;i<1200;i++){var c=new Card{Title="Card "+i,Kind=CardKind.Text,X=(i%40)*320,Y=(i/40)*220};large.Board.Cards.Add(c);if(i>0)large.Board.Threads.Add(new(){From=new(large.Board.Cards[i-1].Id),To=new(c.Id)});}
         vm.Replace(large);vm.Board.Camera.Zoom=1;surface.Center(new(1000,600));win.UpdateLayout();
         var measure=Stopwatch.StartNew();for(int i=0;i<12;i++){surface.Pan(18,8);win.UpdateLayout();bitmap.Render(surface);}measure.Stop();

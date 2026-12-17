@@ -313,7 +313,8 @@ public partial class MainWindow
     private sealed record SearchMatch(string Label,Guid Board,Guid? Card);
     private async Task Settings()
     {
-        var current=vm.State.Settings;var d=new EditorDialog(this,"Workspace settings");var theme=d.Choice("Appearance",Enum.GetValues<Appearance>(),current.Theme);
+        var current=vm.State.Settings;var d=new EditorDialog(this,"Workspace settings");
+        var theme=d.Choice("Appearance",Theme.Palettes,Theme.For(current.Theme));
         var grid=d.Check("Show canvas grid",current.Grid);var snap=d.Check("Snap cards to grid and alignment guides",current.Snap);
         var watch=d.Check("Notify when source presentations change",current.WatchSources);
         var hide=d.Check("Hide cards that do not match the selected tags",current.HideUnmatchedTags);
@@ -332,7 +333,7 @@ public partial class MainWindow
         {
             d.Fields.Children.Add(new TextBlock { Text = "Install Mastermind-Setup.exe to receive updates.", TextWrapping = TextWrapping.Wrap });
         }
-        if(d.Ask()){vm.Edit("Workspace settings",_=>{current.Theme=(Appearance)theme.SelectedItem;current.Grid=grid.IsChecked==true;current.Snap=snap.IsChecked==true;current.WatchSources=watch.IsChecked==true;current.HideUnmatchedTags=hide.IsChecked==true;current.CheckForAppUpdates=automatic?.IsChecked??current.CheckForAppUpdates;Theme.Apply(current.Theme);});SetTool(Surface.Tool);}
+        if(d.Ask()){vm.Edit("Workspace settings",_=>{current.Theme=((Theme.Palette)theme.SelectedItem).Kind;current.Grid=grid.IsChecked==true;current.Snap=snap.IsChecked==true;current.WatchSources=watch.IsChecked==true;current.HideUnmatchedTags=hide.IsChecked==true;current.CheckForAppUpdates=automatic?.IsChecked??current.CheckForAppUpdates;Theme.Apply(current.Theme);});SetTool(Surface.Tool);}
         if (checkNow) await CheckForAppUpdates(true);
     }
 }

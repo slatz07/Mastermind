@@ -5,6 +5,8 @@
   <SolidColorBrush x:Key="CanvasPaper" Color="#F7F4EF"/><SolidColorBrush x:Key="Line" Color="#DFD8D4"/>
   <SolidColorBrush x:Key="Wash" Color="#F5E5E4"/><SolidColorBrush x:Key="Accent" Color="#962C40"/>
   <SolidColorBrush x:Key="Action" Color="#90283E"/><SolidColorBrush x:Key="Dot" Color="#D3CAC4"/>
+  <SolidColorBrush x:Key="Logo" Color="#90283E"/><SolidColorBrush x:Key="LogoDot" Color="#F6C9C8"/>
+  <SolidColorBrush x:Key="ActionInk" Color="White"/>
   <Style TargetType="Window"><Setter Property="Background" Value="{DynamicResource Panel}"/><Setter Property="Foreground" Value="{DynamicResource Ink}"/><Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/><Setter Property="TextOptions.TextFormattingMode" Value="Display"/></Style>
   <Style TargetType="TextBlock"/>
   <Style x:Key="Eyebrow" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="{DynamicResource StaticInk}"/></Style>
@@ -16,7 +18,7 @@
       <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Box" Property="Opacity" Value=".4"/></Trigger>
     </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
   </Style>
-  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Action}"/><Setter Property="Foreground" Value="White"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="14,7"/></Style>
+  <Style x:Key="Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="Background" Value="{DynamicResource Action}"/><Setter Property="Foreground" Value="{DynamicResource ActionInk}"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="14,7"/></Style>
   <Style x:Key="Framed" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}"><Setter Property="BorderBrush" Value="{DynamicResource Line}"/><Setter Property="Background" Value="{DynamicResource Panel}"/></Style>
   <Style x:Key="Field" TargetType="TextBoxBase">
     <Setter Property="Padding" Value="7,5"/>
@@ -84,7 +86,7 @@
       <Border x:Name="Row" Background="Transparent" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border>
       <ControlTemplate.Triggers>
         <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Wash}"/></Trigger>
-        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Action}"/><Setter Property="Foreground" Value="White"/></Trigger>
+        <Trigger Property="IsSelected" Value="True"><Setter TargetName="Row" Property="Background" Value="{DynamicResource Action}"/><Setter Property="Foreground" Value="{DynamicResource ActionInk}"/></Trigger>
       </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value></Setter>
   </Style>

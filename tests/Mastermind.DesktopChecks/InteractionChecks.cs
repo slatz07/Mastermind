@@ -49,8 +49,8 @@ internal static partial class Program
         void EditNumber()=>Click(Children<Button>(win).Single(b=>Equals(b.Content,"Edit Number")));
         EditNumber();
         Test(editor.IsVisible && editor.SelectedText=="1","Number editor selects the current value in place");
-        Test(Theme.Get("CanvasPaper")==Theme.Brush("#EAE8E3") && editor.Foreground==Theme.Brush("#1B4332")
-            && EditorDialog.Caption("Label").Foreground==Theme.Brush("#6F4E37"),"Corporate has warm gray, editable green and static brown surfaces");
+        Test(Theme.Get("CanvasPaper")==Theme.Brush("#EAE8E3") && editor.Foreground==Theme.Brush("#17385B")
+            && EditorDialog.Caption("Label").Foreground==Theme.Brush("#6F4E37"),"Corporate has warm gray, editable dark blue and static brown surfaces");
         editor.IsReadOnly=true;
         Test(editor.Foreground==Theme.Get("StaticInk"),"Read-only styling follows the field state");
         editor.IsReadOnly=false;

@@ -54,7 +54,7 @@ public partial class MainWindow
             InspectorButton("Open path builder",ShowPaths);InspectorSection("Sources");
             foreach(var s in vm.State.Sources.Where(s=>vm.Board.Cards.Any(c=>c.SourceId==s.Id)))InspectorText(Path.GetFileName(s.Path));
             if(!vm.Board.Cards.Any(x=>x.SourceId!=null))InspectorText("Import a presentation to add slide cards.",12,false,true);
-            InspectorSection("Board controls");InspectorText("Drag blank space to pan. Use Select to draw a selection. Double-click a card to open it.",12,false,true);
+            InspectorSection("Board controls");InspectorText("Drag blank space to pan. Right-drag around items to select them. Double-click a card to open it.",12,false,true);
             return;
         }
         InspectorText(c.Kind switch{CardKind.Slide=>c.Page==null?"POWERPOINT SLIDE":"DOCUMENT SLIDE",CardKind.NumberBubble=>"NUMBER BUBBLE",CardKind.Portal=>"BOARD PORTAL",CardKind.Group=>"GROUP",CardKind.Sticky=>"STICKY NOTE",_=>c.Kind.ToString().ToUpperInvariant()},10,true,true);
@@ -64,6 +64,7 @@ public partial class MainWindow
             var src=vm.State.Sources.FirstOrDefault(s=>s.Id==c.SourceId);
             InspectorText($"Slide {c.SlideNumber:00}   ·   {c.Aspect:0.00}:1",12,false,true);
             InspectorButton("View Slide   ↗",()=>OpenCard(c),true);
+            Inspector.Children.Add(Surface.Highlighter(c).Controls());
             if(c.Page is DocumentPage page)
             {
                 InspectorButton("Slice…",()=>Slice(c));InspectorSection("Source file");InspectorText(c.FileName??"Document");
@@ -78,9 +79,15 @@ public partial class MainWindow
         else if(c.Kind==CardKind.Group)
         {
             InspectorText(vm.Board.Cards.Count(x=>x.GroupId==c.Id)+" direct members");
+            if(c.Opacity>0 && !c.Collapsed)InspectorText("Drag the grip beside the name to move the group.");
             InspectorButton(c.Collapsed?"Expand Group":"Collapse Group",()=>OpenCard(c));
             if(Surface.IsolatedGroup!=c.Id)InspectorButton("Isolate Group",()=>Surface.IsolateGroup(c));
             InspectorButton("Edit Ties…",()=>EditTies(c));
+        }
+        else if(c.Kind==CardKind.Stamp)
+        {
+            InspectorText(StampLabel(c.StampShape)+(c.StampFull?"  ·  Full":"  ·  Hollow"));
+            InspectorButton(c.StampFull?"Make Hollow":"Make Full",()=>vm.Edit("Toggle stamp fill",_=>c.StampFull=!c.StampFull));
         }
         else if(c.Kind==CardKind.NumberBubble)
         {
@@ -101,6 +108,7 @@ public partial class MainWindow
     private sealed record Pick(Guid? Id,string Name){public override string ToString()=>Name;}
     private void EditProperties(Card c,bool preserveLayout=false)
     {
+        if(c.Kind==CardKind.Stamp){EditStamp(c);return;}
         var isGroup=c.Kind==CardKind.Group;
         var portal=c.Kind==CardKind.Portal;
         var d=new EditorDialog(this,isGroup?"Group properties":portal?"Edit Board Portal Properties":"Card properties",width:470);

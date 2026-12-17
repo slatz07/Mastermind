@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 · December 17, 2026
+
+- Colored group backgrounds stay in place during drags. Move a whole group with the six-dot grip beside its name.
+- Right-drag to lasso items, or choose **Lasso** and left-drag. A short right-click still opens the context menu.
+- Added toolbar dividers and a Pin shortcut. **Connection → Stamp** offers a heart, star, lightning bolt, diamond, exclamation point and double exclamation point. Switch between hollow and full, resize from any corner and edit the color.
+- Highlight slide words in neon yellow or green from the Details Dashboard or full-size viewer. Highlights survive resizing, slicing, saving and board export.
+- Choose from 14 coordinated appearances. Existing Midnight and Blackboard workspaces reopen as Cherry Chocolate and Emerald. The new Midnight uses dark blue and Blackboard pairs dark green with wood tones.
+
 ## 0.4.0 · December 16, 2026
 
 - Restored the 0.2 String tool, including pins and edge anchors. Connection previews and finished connections sit beneath slides.

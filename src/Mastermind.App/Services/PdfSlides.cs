@@ -7,7 +7,7 @@ using System.Windows.Media.Imaging;
 
 namespace Mastermind.App;
 
-public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
+public sealed partial class PdfSlideRenderer(string pdfFile) : ISlideRenderer
 {
     private const int ImportWidth=1680;
     public string Name => "Selected PDF export";
@@ -100,6 +100,22 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
             return Rasterize(document,number,width,null,top,bottom,importedAspect);
         });
 
+    private static double PageAspect(nint page,int number,double top,double bottom,double? importedAspect)
+    {
+        var aspect=(double)Native.FPDF_GetPageWidthF(page)/Native.FPDF_GetPageHeightF(page);
+        if(!double.IsFinite(aspect)||aspect<=0)throw new InvalidDataException($"PDF page {number} has invalid dimensions.");
+        // Slices saved before crop bounds were recorded can only be shown
+        // faithfully from their saved pixels. Check the original import size.
+        if(importedAspect is double saved)
+        {
+            int originalWidth=Math.Max(1,(int)Math.Min(ImportWidth,8192*aspect));
+            int originalHeight=Math.Clamp((int)Math.Round(originalWidth/aspect),1,8192);
+            if(Math.Abs(originalWidth/saved-originalHeight*(bottom-top))>.5)
+                throw new InvalidDataException("Use the stored image for this legacy slice.");
+        }
+        return aspect;
+    }
+
     private static BitmapSource Rasterize(nint document,int number,int width,double? expectedAspect,
         double top=0,double bottom=1,double? importedAspect=null)
     {
@@ -107,19 +123,9 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
         if (page == 0) throw new InvalidDataException($"PDF page {number} could not be opened.");
         try
         {
-            var aspect = (double)Native.FPDF_GetPageWidthF(page) / Native.FPDF_GetPageHeightF(page);
-            if (!double.IsFinite(aspect) || aspect <= 0) throw new InvalidDataException($"PDF page {number} has invalid dimensions.");
+            var aspect=PageAspect(page,number,top,bottom,importedAspect);
             if (expectedAspect is double expected && Math.Abs(aspect / expected - 1) > .005)
                 throw new InvalidDataException($"PDF page {number} has different proportions from the slide. Choose a slide-sized PDF without handouts or margins.");
-            // Slices saved before crop bounds were recorded can only be shown
-            // faithfully from their saved pixels. Check the original import size.
-            if(importedAspect is double saved)
-            {
-                int originalWidth=Math.Max(1,(int)Math.Min(ImportWidth,8192*aspect));
-                int originalHeight=Math.Clamp((int)Math.Round(originalWidth/aspect),1,8192);
-                if(Math.Abs(originalWidth/saved-originalHeight*(bottom-top))>.5)
-                    throw new InvalidDataException("Use the stored image for this legacy slice.");
-            }
             var regionAspect=aspect/(bottom-top);
             var limit=Math.Min(8192,Math.Min(8192*regionAspect,Math.Sqrt(16000000*regionAspect)));
             width=Math.Max(1,(int)Math.Min(width,Math.Min(limit,131072*aspect)));
@@ -143,7 +149,7 @@ public sealed class PdfSlideRenderer(string pdfFile) : ISlideRenderer
         finally { Native.FPDF_ClosePage(page); }
     }
 
-    private static class Native
+    private static partial class Native
     {
         private const string Library = "pdfium.dll";
         [DllImport(Library)] internal static extern void FPDF_InitLibrary();

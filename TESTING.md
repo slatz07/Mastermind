@@ -9,6 +9,10 @@ Run **tools/verify.ps1** from the source tree on Windows x64 with the .NET 10 SD
 
 The core tests use MSTest assertions. The included runner executes the same test methods on machines where the Visual Studio test platform's loopback transport is restricted. The desktop check uses the real main window, dialogs, view model, SQLite store and renderer. Each run saves a workspace preview and test exports to its output directory.
 
+## Local run on December 17, 2026
+
+The 0.5.0 Windows x64 Release build completed with zero warnings and errors. All 21 core and integration tests, 180 desktop checks including Word and Windows OCR, and two PowerPoint checks passed. Twelve software captures of the 1,200-card board took 287 ms on this machine.
+
 ## Local run on December 16, 2026
 
 The 0.4.0 Windows x64 Release build completed with zero warnings and errors. All 21 core and integration tests, 100 desktop checks including Word, and two PowerPoint checks passed. Twelve software captures of the 1,200-card board took 378 ms on this machine.
@@ -29,6 +33,10 @@ The packaged executable opened the sample on a fresh workspace and closed normal
 
 | Behavior | Verification |
 | --- | --- |
+| Canvas selection | Check colored group locking, the movement grip and direct child hits. Draw a concave lasso, omit hidden cards, add to a selection, cancel a gesture and distinguish a right-click from a right-drag. |
+| Stamps | Check all six shapes, Hollow and Full, corner resizing, color controls, board snapshots and Undo. |
+| Highlighting | Verify PDF page and slice word positions, Windows OCR when English is installed, forward and backward selection, colors, clearing, Undo, resizing, saving and the full-size viewer. |
+| Appearances | Check the 14 selector entries, theme migration, persisted IDs, logo colors and readable foreground/background contrast. Capture each palette. |
 | Import slide count, notes and aspect | Read the included three-slide deck with original source pixels. Import the two-slide editable deck with the paired PDF and inspect two independent colors and 1920 × 1080 dimensions. A wrong page count is rejected. |
 | Pins, strings, movement and grouping | Move overlapping group/member selections once, resize a pinned card, collapse and expand its group, and verify the normalized pin and original string endpoint. |
 | Connections | Check the original String geometry, saved pins and edge anchors separately from Connection shapes. Sample bottom stems and verify that a slide covers each connection on the canvas and in exports. |
@@ -58,5 +66,5 @@ For a legacy compatibility pass, open a test deck in PowerPoint, save a disposab
 **Samples/Working-memory.mindboard** contains the example boards and their assets. Its source path is relative so the app can reconnect it to the included sample. The two-slide PDF exercise can be regenerated with **tools/make_import_sample.py**. **tools/make_sample.py** regenerates the three-slide image deck. To regenerate the portable workspace after building the desktop checks, run the following from the source root.
 
 ```powershell
-dotnet tests/Mastermind.DesktopChecks/bin/Release/net10.0-windows/Mastermind.DesktopChecks.dll --workspace artifacts/sample-build --make-sample samples/Working-memory.mindboard
+dotnet tests/Mastermind.DesktopChecks/bin/Release/net10.0-windows10.0.19041.0/Mastermind.DesktopChecks.dll --workspace artifacts/sample-build --make-sample samples/Working-memory.mindboard
 ```

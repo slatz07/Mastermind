@@ -38,6 +38,7 @@ internal static partial class Program
         var vault=vm.Vault;
         Test(Menu("import").Select(m=>m.Header.ToString()).SequenceEqual(["Import Slides","Import PDF or DOCX","Import TXT"]),"Import menu order");
         var connections=Menu("connection");
+        Test(connections.TakeLast(2).Select(c=>c.Header.ToString()).SequenceEqual(["Stamp","Pin"]),"Stamp is directly above Pin in Connection");
         Test(connections.Take(3).Select(m=>m.Header.ToString()).SequenceEqual(["Curve","Bracket","Brace / Curly Bracket"]) &&
             connections.Take(3).All(m=>m.Items.OfType<MenuItem>().Select(i=>i.Header.ToString()).SequenceEqual(["Horizontal","Vertical"])),"Connection orientation submenus");
         var sub=(MenuItem)connections[2].Items[1];sub.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent,sub));
@@ -99,13 +100,16 @@ internal static partial class Program
         surface.Connect(new(group.Id));surface.Connect(new(other.Id));
         Test(surface.SelectedThread is {IsConnection:true,Shape:StringShape.Brace,Orientation:ConnectionOrientation.Vertical} && surface.Tool==BoardTool.Hand,"Vertical connection between group and slide returns to Hand");
         surface.Select([group.Id]);surface.Fit();
-        foreach(var theme in new[]{Appearance.Midnight,Appearance.Blackboard,Appearance.Corporate})
+        VerifyThemeMigration();
+        foreach(var theme in Enum.GetValues<Appearance>())
         {
             vm.Edit("Theme",w=>w.Settings.Theme=theme);
             Capture(win,FileIn(theme+".png"));
+            VerifyPalette(win,theme);
             if(theme!=Appearance.Midnight)continue;
             Test(((TextBlock)win.FindName("ZoomLabel")).Foreground==Theme.Get("Ink") && win.Foreground==Theme.Get("Ink"),"Midnight uses bright window and zoom text");
             await dialog(()=>Act("settings"),settings=>{
+                VerifyAppearancePicker(settings);
                 Test(settings.Background==Theme.Get("Panel") && Children<CheckBox>(settings).All(c=>c.Foreground==Theme.Get("Ink")),"Midnight workspace settings use themed controls");
                 Capture(settings,FileIn("settings.png"));settings.Close();
             });
